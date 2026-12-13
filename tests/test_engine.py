@@ -1,0 +1,203 @@
+"""Automated test suite for UltraPack."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from PIL import Image
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+SRC_DIR = ROOT_DIR / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from ultrapack.constants import TEMP_PREFIX  # noqa: E402
+from ultrapack.engine import CompressionEngine, export_report_csv, export_report_json  # noqa: E402
+from ultrapack.i18n import TRANSLATIONS  # noqa: E402
+from ultrapack.models import CompressionConfig, FileStatus, ImageFormat, OutputMode  # noqa: E402
+from ultrapack.packager import HybridPackager  # noqa: E402
+from ultrapack.tools import ToolManager  # noqa: E402
+from ultrapack.updater import _parse_version  # noqa: E402
+from ultrapack.verifier import verify_video_parity  # noqa: E402
+
+
+class UltraPackTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp_dir = Path(tempfile.mkdtemp(prefix="ultrapack_test_"))
+        self.tools = ToolManager()
+        self.engine = CompressionEngine(self.tools)
+
+    def tearDown(self) -> None:
+        import shutil
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+    def _create_sample_bmp(self, path: Path) -> None:
+        img = Image.new("RGB", (256, 256), color=(24, 144, 255))
+        for x in range(0, 256, 16):
+            for y in range(0, 256, 16):
+                img.putpixel((x, y), (255, 200, 10))
+        img.save(path, format="BMP")
+        img.close()
+
+    def test_i18n_parity(self) -> None:
+        tr_keys = set(TRANSLATIONS["TR"].keys())
+        en_keys = set(TRANSLATIONS["EN"].keys())
+        self.assertEqual(tr_keys, en_keys)
+
+    def test_video_parity_verification_rule1(self) -> None:
+        orig = {"width": 1920, "height": 1080, "fps": 60.0, "duration": 10.0}
+        ok, _ = verify_video_parity(orig, {"width": 1920, "height": 1080, "fps": 60.0, "duration": 10.0})
+        self.assertTrue(ok)
+
+        bad_res, msg_res = verify_video_parity(orig, {"width": 1280, "height": 720, "fps": 60.0, "duration": 10.0})
+        self.assertFalse(bad_res)
+        self.assertIn("Resolution", msg_res)
+
+        bad_fps, msg_fps = verify_video_parity(orig, {"width": 1920, "height": 1080, "fps": 30.0, "duration": 10.0})
+        self.assertFalse(bad_fps)
+        self.assertIn("FPS", msg_fps)
+
+    def test_image_compression_and_size_guard(self) -> None:
+        bmp_path = self.tmp_dir / "sample.bmp"
+        self._create_sample_bmp(bmp_path)
+        orig_size = bmp_path.stat().st_size
+
+        # Incompressible random binary file
+        rand_path = self.tmp_dir / "random.bin"
+        rand_path.write_bytes(os.urandom(4096))
+
+        cfg = CompressionConfig(
+            mode=OutputMode.OPTIMIZE,
+            convert_modern=True,
+            image_format=ImageFormat.WEBP,
+            in_place=True,
+        )
+        report = self.engine.run([self.tmp_dir], cfg)
+
+        webp_path = self.tmp_dir / "sample.webp"
+        self.assertTrue(webp_path.is_file())
+        self.assertLess(webp_path.stat().st_size, orig_size)
+        self.assertFalse(bmp_path.exists())
+
+        # Random file must be kept original (not enlarged)
+        self.assertTrue(rand_path.is_file())
+        self.assertEqual(rand_path.stat().st_size, 4096)
+        rand_res = next(r for r in report.results if r.source.name == "random.bin")
+        self.assertEqual(rand_res.status, FileStatus.KEPT_ORIGINAL)
+
+        # Ensure no temp leftovers
+        leftovers = [p for p in self.tmp_dir.rglob("*") if p.name.startswith(TEMP_PREFIX)]
+        self.assertEqual(leftovers, [])
+
+    def test_corrupt_file_resilience(self) -> None:
+        corrupt_jpg = self.tmp_dir / "broken.jpg"
+        corrupt_jpg.write_bytes(b"not a real jpeg file 123456")
+
+        valid_bmp = self.tmp_dir / "valid.bmp"
+        self._create_sample_bmp(valid_bmp)
+
+        cfg = CompressionConfig(mode=OutputMode.OPTIMIZE, image_format=ImageFormat.WEBP, in_place=True)
+        report = self.engine.run([self.tmp_dir], cfg)
+
+        broken_res = next(r for r in report.results if r.source.name == "broken.jpg")
+        valid_res = next(r for r in report.results if r.source.name == "valid.bmp")
+        self.assertEqual(broken_res.status, FileStatus.FAILED)
+        self.assertEqual(valid_res.status, FileStatus.COMPRESSED)
+        self.assertTrue(corrupt_jpg.exists())
+
+    def test_dry_run_makes_no_changes(self) -> None:
+        bmp_path = self.tmp_dir / "keep_me.bmp"
+        self._create_sample_bmp(bmp_path)
+        txt_path = self.tmp_dir / "notes.txt"
+        txt_path.write_text("hello " * 500, encoding="utf-8")
+
+        cfg = CompressionConfig(mode=OutputMode.OPTIMIZE, dry_run=True)
+        report = self.engine.run([self.tmp_dir], cfg)
+
+        self.assertTrue(report.dry_run)
+        self.assertEqual(len(report.plans), 2)
+        self.assertTrue(bmp_path.is_file())
+        self.assertTrue(txt_path.is_file())
+        self.assertFalse((self.tmp_dir / "keep_me.webp").exists())
+
+    def test_archive_pack_extract_and_reports(self) -> None:
+        sub = self.tmp_dir / "data" / "nested"
+        sub.mkdir(parents=True)
+        bmp_path = sub / "pic.bmp"
+        self._create_sample_bmp(bmp_path)
+        txt_path = sub / "readme.txt"
+        txt_path.write_text("UltraPack test content\n" * 200, encoding="utf-8")
+
+        out_pkg = self.tmp_dir / "bundle.7z"
+        cfg = CompressionConfig(
+            mode=OutputMode.ARCHIVE_7Z,
+            output_path=out_pkg,
+            image_format=ImageFormat.WEBP,
+        )
+        report = self.engine.run([self.tmp_dir / "data"], cfg)
+
+        self.assertIsNotNone(report.archive_path)
+        self.assertTrue(report.archive_path.is_file())
+        self.assertGreater(report.archive_size, 0)
+
+        # Extract back
+        extract_dir = self.tmp_dir / "extracted"
+        packager = HybridPackager(self.tools)
+        ok, msg = packager.extract(report.archive_path, extract_dir)
+        self.assertTrue(ok, msg)
+        self.assertTrue((extract_dir / "data" / "nested" / "readme.txt").is_file())
+
+        # Export JSON & CSV reports
+        json_p = self.tmp_dir / "report.json"
+        csv_p = self.tmp_dir / "report.csv"
+        export_report_json(report, json_p)
+        export_report_csv(report, csv_p)
+        self.assertTrue(json_p.is_file())
+        self.assertTrue(csv_p.is_file())
+
+    def test_image_auto_and_stem_collision(self) -> None:
+        # Same stem (.bmp and .png) under ImageFormat.AUTO -> neither may overwrite the other
+        bmp_p = self.tmp_dir / "photo.bmp"
+        png_p = self.tmp_dir / "photo.png"
+        self._create_sample_bmp(bmp_p)
+        img = Image.new("RGB", (256, 256), color=(10, 200, 120))
+        img.save(png_p, format="PNG")
+        img.close()
+
+        cfg = CompressionConfig(
+            mode=OutputMode.OPTIMIZE,
+            convert_modern=True,
+            image_format=ImageFormat.AUTO,
+            in_place=True,
+        )
+        report = self.engine.run([self.tmp_dir], cfg)
+        outputs = [r.output for r in report.results if r.status == FileStatus.COMPRESSED]
+        self.assertEqual(len(outputs), 2)
+        self.assertEqual(len(set(outputs)), 2)
+        for out in outputs:
+            self.assertIsNotNone(out)
+            self.assertTrue(out.is_file())
+
+    def test_zip_slip_blocked(self) -> None:
+        evil_zip = self.tmp_dir / "evil.zip"
+        with zipfile.ZipFile(evil_zip, "w") as zf:
+            zf.writestr("../escaped.txt", "pwned")
+
+        dest = self.tmp_dir / "extract_here"
+        packager = HybridPackager(self.tools)
+        ok, msg = packager.extract(evil_zip, dest)
+        self.assertFalse(ok)
+        self.assertIn("Unsafe", msg)
+        self.assertFalse((self.tmp_dir / "escaped.txt").exists())
+
+    def test_updater_version_parse(self) -> None:
+        self.assertGreater(_parse_version("v1.0.1"), _parse_version("1.0.0"))
+        self.assertEqual(_parse_version("v1.0.0"), _parse_version("1.0.0"))
+
+
+if __name__ == "__main__":
+    unittest.main()

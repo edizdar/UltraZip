@@ -1,0 +1,16 @@
+# External bundled binaries (distributed via GitHub Release .exe, not Git history)
+bin/
+dist/
+build/
+*.spec
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Logs & temp
+*.log
+.ultrapack_tmp_*
