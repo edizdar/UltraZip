@@ -65,6 +65,7 @@ class CompressionConfig:
     image_format: ImageFormat = ImageFormat.AUTO
     compress_general_in_optimize: bool = True
     in_place: bool = True
+    separate_packages: bool = False
     log_file: Optional[Path] = None
 
 
@@ -109,6 +110,7 @@ class BatchReport:
     started_at: str
     finished_at: str = ""
     archive_path: Optional[Path] = None
+    archive_paths: list[Path] = field(default_factory=list)
     archive_size: int = 0
     plans: list[FilePlan] = field(default_factory=list)
     results: list[FileResult] = field(default_factory=list)

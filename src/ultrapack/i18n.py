@@ -20,9 +20,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "selection_summary": "Seçili: {folders} klasör, {files} dosya",
         "mode_title": "Çıktı Modu",
         "mode_optimize": "Yerinde / Klasöre Optimize Et (En Küçük Medya)",
-        "mode_archive_7z": "Tek Paket .7z (Medya Ön-Sıkıştırma + LZMA2 Ultra)",
+        "mode_archive_7z": ".7z Arşiv Paketi (Medya Ön-Sıkıştırma + LZMA2 Ultra)",
         "mode_sfx_exe": "Kendi Kendini Açan .exe (SFX Paketi)",
+        "pack_scope_label": "Paketleme:",
+        "pack_scope_single": "Tek Paket (Tümünü birleştir)",
+        "pack_scope_separate": "Ayrı Paketler (Her klasör/dosya ayrı)",
         "output_path": "Çıktı Yolu / Arşiv Dosyası:",
+        "output_dir_label": "Çıktı Klasörü:",
+        "output_path_optimize": "Çıktı Klasörü (boş = yerinde):",
         "browse": "Seç...",
         "options_title": "Sıkıştırma Ayarları",
         "video_codec": "Video Kodeği:",
@@ -42,6 +47,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "status_scanning": "Dosyalar taranıyor...",
         "status_running": "İşleniyor: {current}/{total} - {name}",
         "status_packing": "Tek paket arşiv oluşturuluyor ve doğrulanıyor...",
+        "status_packing_named": "Paket oluşturuluyor: {name}...",
         "status_done": "Tamamlandı.",
         "status_cancelled": "Kullanıcı tarafından iptal edildi.",
         "col_file": "Dosya",
@@ -52,6 +58,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "col_saved": "Kazanç",
         "col_method": "Yöntem / Açıklama",
         "summary_template": "Toplam: {orig} -> {final} | Kazanç: {saved} ({pct:.1f}%) | Sıkıştırılan: {ok} | Korunan: {kept} | Atlanan: {skip} | Hata: {fail}",
+        "summary_packages_multi": "{count} paket ({size})",
         "img_keep_original": "Orijinali Koru",
         "extract_title": "Arşiv Çıkar (.7z / .exe / .zip / .zst / .xz)",
         "extract_archive": "Arşiv Dosyası:",
@@ -104,7 +111,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Otomatik Seçim: Genel dosyalar algılandı → 7z LZMA2 Ultra / Zstd aktif.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.0.0 — Detaylı Kullanım Rehberi</h2>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.1.0 — Detaylı Kullanım Rehberi</h2>
           <p>UltraPack; video, fotoğraf ve genel dosyaları kaliteden ödün vermeden en küçük boyuta indirir ve isteğe bağlı olarak tek bir <b>.7z</b> arşivine veya kurulum gerektirmeyen kendi kendini açan <b>.exe (SFX)</b> paketine dönüştürür.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">
@@ -159,9 +166,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "selection_summary": "Selected: {folders} folder(s), {files} file(s)",
         "mode_title": "Output Mode",
         "mode_optimize": "Optimize In-Place / Folder (Smallest Media)",
-        "mode_archive_7z": "Single .7z Package (Media Pre-Compress + LZMA2 Ultra)",
+        "mode_archive_7z": ".7z Archive Package (Media Pre-Compress + LZMA2 Ultra)",
         "mode_sfx_exe": "Self-Extracting .exe (SFX Package)",
+        "pack_scope_label": "Packaging:",
+        "pack_scope_single": "Single Package (Combine all)",
+        "pack_scope_separate": "Separate Packages (One per folder/item)",
         "output_path": "Output Path / Archive File:",
+        "output_dir_label": "Output Folder:",
+        "output_path_optimize": "Output Folder (empty = in-place):",
         "browse": "Browse...",
         "options_title": "Compression Options",
         "video_codec": "Video Codec:",
@@ -181,6 +193,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "status_scanning": "Scanning files...",
         "status_running": "Processing: {current}/{total} - {name}",
         "status_packing": "Building and verifying single package archive...",
+        "status_packing_named": "Building package: {name}...",
         "status_done": "Completed.",
         "status_cancelled": "Cancelled by user.",
         "col_file": "File",
@@ -191,6 +204,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "col_saved": "Saved",
         "col_method": "Method / Notes",
         "summary_template": "Total: {orig} -> {final} | Saved: {saved} ({pct:.1f}%) | Compressed: {ok} | Kept Original: {kept} | Skipped: {skip} | Failed: {fail}",
+        "summary_packages_multi": "{count} packages ({size})",
         "img_keep_original": "Keep Original",
         "extract_title": "Extract Archive (.7z / .exe / .zip / .zst / .xz)",
         "extract_archive": "Archive File:",
@@ -243,7 +257,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Auto-Select: General files detected → 7z LZMA2 Ultra / Zstd active.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.0.0 — Detailed User Guide</h2>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.1.0 — Detailed User Guide</h2>
           <p>UltraPack shrinks videos, photos, and general files to the smallest possible size without sacrificing quality, and optionally packs everything into a single <b>.7z</b> archive or standalone self-extracting <b>.exe (SFX)</b>.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">

@@ -16,7 +16,13 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from ultrapack.constants import TEMP_PREFIX  # noqa: E402
-from ultrapack.engine import CompressionEngine, export_report_csv, export_report_json  # noqa: E402
+from ultrapack.engine import (  # noqa: E402
+    CompressionEngine,
+    export_report_csv,
+    export_report_json,
+    input_base_name,
+    resolve_unique_archive_path,
+)
 from ultrapack.i18n import TRANSLATIONS  # noqa: E402
 from ultrapack.models import CompressionConfig, FileStatus, ImageFormat, OutputMode  # noqa: E402
 from ultrapack.packager import HybridPackager  # noqa: E402
@@ -197,6 +203,124 @@ class UltraPackTests(unittest.TestCase):
     def test_updater_version_parse(self) -> None:
         self.assertGreater(_parse_version("v1.0.1"), _parse_version("1.0.0"))
         self.assertEqual(_parse_version("v1.0.0"), _parse_version("1.0.0"))
+
+    def test_input_base_name_and_unique_helper(self) -> None:
+        folder = self.tmp_dir / "MyFolder"
+        folder.mkdir()
+        file_p = self.tmp_dir / "sample.txt"
+        file_p.write_text("hi", encoding="utf-8")
+        self.assertEqual(input_base_name(folder), "MyFolder")
+        self.assertEqual(input_base_name(file_p), "sample")
+
+        existing = self.tmp_dir / "MyFolder.7z"
+        existing.write_bytes(b"existing")
+        reserved: set[str] = set()
+        p1 = resolve_unique_archive_path(self.tmp_dir, "MyFolder", ".7z", reserved=reserved)
+        p2 = resolve_unique_archive_path(self.tmp_dir, "MyFolder", ".7z", reserved=reserved)
+        self.assertEqual(p1.name, "MyFolder_2.7z")
+        self.assertEqual(p2.name, "MyFolder_3.7z")
+
+    def test_separate_packages_multiple_folders(self) -> None:
+        alpha = self.tmp_dir / "Alpha"
+        beta = self.tmp_dir / "Beta"
+        alpha.mkdir()
+        beta.mkdir()
+        (alpha / "a.txt").write_text("alpha content\n" * 100, encoding="utf-8")
+        (beta / "b.txt").write_text("beta content\n" * 100, encoding="utf-8")
+
+        out_dir = self.tmp_dir / "out"
+        out_dir.mkdir()
+        cfg = CompressionConfig(
+            mode=OutputMode.ARCHIVE_7Z,
+            output_path=out_dir,
+            separate_packages=True,
+        )
+        report = self.engine.run([alpha, beta], cfg)
+        ext = ".7z" if self.tools.get("7z").found else ".zip"
+        self.assertEqual(len(report.archive_paths), 2)
+        names = [p.name for p in report.archive_paths]
+        self.assertEqual(names, [f"Alpha{ext}", f"Beta{ext}"])
+        self.assertEqual(report.archive_size, sum(p.stat().st_size for p in report.archive_paths))
+
+        packager = HybridPackager(self.tools)
+        ext_alpha = self.tmp_dir / "ext_alpha"
+        ok_a, msg_a = packager.extract(report.archive_paths[0], ext_alpha)
+        self.assertTrue(ok_a, msg_a)
+        self.assertTrue((ext_alpha / "Alpha" / "a.txt").is_file())
+        self.assertFalse((ext_alpha / "Beta").exists())
+
+        ext_beta = self.tmp_dir / "ext_beta"
+        ok_b, msg_b = packager.extract(report.archive_paths[1], ext_beta)
+        self.assertTrue(ok_b, msg_b)
+        self.assertTrue((ext_beta / "Beta" / "b.txt").is_file())
+        self.assertFalse((ext_beta / "Alpha").exists())
+
+    def test_separate_packages_duplicate_names_and_existing_file(self) -> None:
+        p1 = self.tmp_dir / "src1" / "Photos"
+        p2 = self.tmp_dir / "src2" / "Photos"
+        p1.mkdir(parents=True)
+        p2.mkdir(parents=True)
+        (p1 / "one.txt").write_text("one\n" * 50, encoding="utf-8")
+        (p2 / "two.txt").write_text("two\n" * 50, encoding="utf-8")
+
+        out_dir = self.tmp_dir / "out_dup"
+        out_dir.mkdir()
+        ext = ".7z" if self.tools.get("7z").found else ".zip"
+        pre_existing = out_dir / f"Photos{ext}"
+        pre_existing.write_bytes(b"keep-me")
+
+        cfg = CompressionConfig(
+            mode=OutputMode.ARCHIVE_7Z,
+            output_path=out_dir,
+            separate_packages=True,
+        )
+        report = self.engine.run([p1, p2], cfg)
+        self.assertEqual([p.name for p in report.archive_paths], [f"Photos_2{ext}", f"Photos_3{ext}"])
+        self.assertEqual(pre_existing.read_bytes(), b"keep-me")
+
+    def test_single_package_uses_folder_name_and_collision_number(self) -> None:
+        proj = self.tmp_dir / "ProjectX"
+        proj.mkdir()
+        (proj / "data.txt").write_text("project data\n" * 50, encoding="utf-8")
+
+        out_dir = self.tmp_dir / "out_single"
+        out_dir.mkdir()
+        ext = ".7z" if self.tools.get("7z").found else ".zip"
+        cfg = CompressionConfig(
+            mode=OutputMode.ARCHIVE_7Z,
+            output_path=out_dir,
+            separate_packages=False,
+        )
+        r1 = self.engine.run([proj], cfg)
+        r2 = self.engine.run([proj], cfg)
+        self.assertIsNotNone(r1.archive_path)
+        self.assertIsNotNone(r2.archive_path)
+        self.assertEqual(r1.archive_path.name, f"ProjectX{ext}")
+        self.assertEqual(r2.archive_path.name, f"ProjectX_2{ext}")
+
+    def test_single_package_dotted_output_dir_and_empty_folder(self) -> None:
+        proj = self.tmp_dir / "ProjectD"
+        proj.mkdir()
+        (proj / "data.txt").write_text("dotted dir test\n" * 40, encoding="utf-8")
+
+        dotted_out = self.tmp_dir / "out_v1.1"
+        ext = ".7z" if self.tools.get("7z").found else ".zip"
+        cfg = CompressionConfig(
+            mode=OutputMode.ARCHIVE_7Z,
+            output_path=dotted_out,
+            separate_packages=False,
+        )
+        r_dot = self.engine.run([proj], cfg)
+        self.assertIsNotNone(r_dot.archive_path)
+        self.assertEqual(r_dot.archive_path, dotted_out / f"ProjectD{ext}")
+        self.assertTrue(r_dot.archive_path.is_file())
+
+        empty_dir = self.tmp_dir / "EmptyFolder"
+        empty_dir.mkdir()
+        r_empty = self.engine.run([empty_dir], cfg)
+        self.assertIsNone(r_empty.archive_path)
+        self.assertEqual(r_empty.archive_size, 0)
+        self.assertFalse(any(r.status == FileStatus.FAILED for r in r_empty.results))
 
 
 if __name__ == "__main__":

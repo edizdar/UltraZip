@@ -49,7 +49,14 @@ from .constants import (
     VERSION,
     WEBSITE,
 )
-from .engine import CompressionEngine, classify_file, export_report_csv, export_report_json
+from .engine import (
+    CompressionEngine,
+    classify_file,
+    export_report_csv,
+    export_report_json,
+    input_base_name,
+    resolve_unique_archive_path,
+)
 from .i18n import Translator, format_bytes
 from .models import (
     BatchReport,
@@ -263,6 +270,7 @@ class UltraPackWindow(QMainWindow):
         self._extract_thread: Optional[QThread] = None
         self._extract_worker: Optional[ExtractWorker] = None
         self._last_auto_output: str = ""
+        self._custom_output_dir: Optional[Path] = None
 
         self._setup_icon()
         self.setMinimumSize(820, 620)
@@ -428,11 +436,17 @@ class UltraPackWindow(QMainWindow):
         out_row.addWidget(self.btn_out_browse)
 
         self.lbl_output = QLabel()
+        self.lbl_pack_scope = QLabel()
+        self.pack_scope_combo = QComboBox()
+        self.pack_scope_combo.addItem("", "single")
+        self.pack_scope_combo.addItem("", "separate")
+        self.pack_scope_combo.currentIndexChanged.connect(self._on_pack_scope_changed)
         self.lbl_mode_desc = QLabel()
         self.lbl_mode_desc.setWordWrap(True)
         self.lbl_mode_desc.setStyleSheet("color: #94A3B8; font-size: 11px;")
         mode_form.addRow(self.mode_combo)
         mode_form.addRow(self.lbl_mode_desc)
+        mode_form.addRow(self.lbl_pack_scope, self.pack_scope_combo)
         mode_form.addRow(self.lbl_output, out_row)
         opts_row.addWidget(self.grp_mode, 1)
 
@@ -635,7 +649,10 @@ class UltraPackWindow(QMainWindow):
         self.mode_combo.setItemText(0, t("mode_optimize"))
         self.mode_combo.setItemText(1, t("mode_archive_7z"))
         self.mode_combo.setItemText(2, t("mode_sfx_exe"))
-        self.lbl_output.setText(t("output_path"))
+        self.lbl_pack_scope.setText(t("pack_scope_label"))
+        self.pack_scope_combo.setItemText(0, t("pack_scope_single"))
+        self.pack_scope_combo.setItemText(1, t("pack_scope_separate"))
+        self._update_output_label()
         self.btn_out_browse.setText(t("browse"))
 
         self.grp_opts.setTitle(t("options_title"))
@@ -709,22 +726,73 @@ class UltraPackWindow(QMainWindow):
             self.tr_mgr.t("selection_summary", folders=folders, files=files)
         )
 
-    def _suggest_output_path(self) -> None:
+    def _is_separate_packages(self) -> bool:
         mode = OutputMode(self.mode_combo.currentData())
+        return mode in (OutputMode.ARCHIVE_7Z, OutputMode.SFX_EXE) and self.pack_scope_combo.currentData() == "separate"
+
+    def _current_package_ext(self) -> str:
+        mode = OutputMode(self.mode_combo.currentData())
+        if mode == OutputMode.SFX_EXE:
+            return ".exe"
+        return ".7z" if self.tools.get("7z").found else ".zip"
+
+    def _update_output_label(self) -> None:
+        t = self.tr_mgr.t
+        mode = OutputMode(self.mode_combo.currentData())
+        if mode == OutputMode.OPTIMIZE:
+            self.lbl_output.setText(t("output_path_optimize"))
+        elif self._is_separate_packages():
+            self.lbl_output.setText(t("output_dir_label"))
+        else:
+            self.lbl_output.setText(t("output_path"))
+
+    def _suggest_output_path(self, force_update: bool = False) -> None:
+        mode = OutputMode(self.mode_combo.currentData())
+        is_pkg = mode in (OutputMode.ARCHIVE_7Z, OutputMode.SFX_EXE)
+        self.pack_scope_combo.setEnabled(is_pkg)
+        self.lbl_pack_scope.setEnabled(is_pkg)
+        self._update_output_label()
+
         cur_out = self.out_edit.text().strip()
         if mode == OutputMode.OPTIMIZE:
-            if cur_out and cur_out == self._last_auto_output:
-                self.out_edit.clear()
-                self._last_auto_output = ""
+            if cur_out and (cur_out == self._last_auto_output or force_update):
+                if self._custom_output_dir:
+                    suggested = str(self._custom_output_dir)
+                    self.out_edit.setText(suggested)
+                    self._last_auto_output = suggested
+                else:
+                    self.out_edit.clear()
+                    self._last_auto_output = ""
             return
+
+        if not force_update and cur_out and cur_out != self._last_auto_output:
+            # Respect manual edits unless switching mode/scope
+            return
+
         if self.input_list.count() == 0:
+            if self._is_separate_packages() and self._custom_output_dir:
+                suggested = str(self._custom_output_dir)
+                self.out_edit.setText(suggested)
+                self._last_auto_output = suggested
             return
-        if cur_out and cur_out != self._last_auto_output:
-            return
+
         first_path = Path(self.input_list.item(0).text())
-        ext = ".7z" if mode == OutputMode.ARCHIVE_7Z else ".exe"
-        base_name = first_path.name if first_path.is_dir() else first_path.stem
-        suggested = str(first_path.parent / f"{base_name}_UltraPack{ext}")
+        if self._custom_output_dir is not None:
+            target_dir = self._custom_output_dir
+        elif cur_out and Path(cur_out).exists() and Path(cur_out).is_dir():
+            target_dir = Path(cur_out)
+        elif cur_out and cur_out != self._last_auto_output and Path(cur_out).suffix.lower() in (".7z", ".exe", ".zip"):
+            target_dir = Path(cur_out).parent
+        else:
+            target_dir = first_path.parent
+
+        if self._is_separate_packages():
+            suggested = str(target_dir)
+        else:
+            ext = self._current_package_ext()
+            base_name = input_base_name(first_path)
+            suggested = str(resolve_unique_archive_path(target_dir, base_name, ext))
+
         self.out_edit.setText(suggested)
         self._last_auto_output = suggested
 
@@ -798,14 +866,17 @@ class UltraPackWindow(QMainWindow):
 
     def _on_mode_changed(self) -> None:
         mode = OutputMode(self.mode_combo.currentData())
-        self._suggest_output_path()
+        self._suggest_output_path(force_update=True)
         self._update_option_descriptions()
         if mode == OutputMode.ARCHIVE_7Z and not self.out_edit.text().strip():
-            self.out_edit.setPlaceholderText("e.g. D:\\Backup\\bundle.7z")
+            self.out_edit.setPlaceholderText("e.g. D:\\Backup\\folder.7z")
         elif mode == OutputMode.SFX_EXE and not self.out_edit.text().strip():
-            self.out_edit.setPlaceholderText("e.g. D:\\Backup\\bundle.exe")
+            self.out_edit.setPlaceholderText("e.g. D:\\Backup\\folder.exe")
         else:
             self.out_edit.setPlaceholderText("")
+
+    def _on_pack_scope_changed(self) -> None:
+        self._suggest_output_path(force_update=True)
 
     def _add_paths(self, paths: list[str]) -> None:
         existing = {self.input_list.item(i).text() for i in range(self.input_list.count())}
@@ -837,18 +908,50 @@ class UltraPackWindow(QMainWindow):
 
     def _browse_output(self) -> None:
         mode = OutputMode(self.mode_combo.currentData())
-        if mode == OutputMode.OPTIMIZE:
-            folder = QFileDialog.getExistingDirectory(self, self.tr_mgr.t("output_path"))
+        cur_txt = self.out_edit.text().strip()
+        if mode == OutputMode.OPTIMIZE or self._is_separate_packages():
+            start_dir = ""
+            if self._custom_output_dir:
+                start_dir = str(self._custom_output_dir)
+            elif cur_txt:
+                p = Path(cur_txt)
+                start_dir = str(p if p.is_dir() else p.parent)
+            elif self.input_list.count() > 0:
+                start_dir = str(Path(self.input_list.item(0).text()).parent)
+            folder = QFileDialog.getExistingDirectory(self, self.lbl_output.text(), start_dir)
             if folder:
+                self._custom_output_dir = Path(folder)
                 self.out_edit.setText(folder)
-        elif mode == OutputMode.ARCHIVE_7Z:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr_mgr.t("output_path"), "ultrapack_bundle.7z", "7z Archive (*.7z);;ZIP Archive (*.zip)")
-            if path:
-                self.out_edit.setText(path)
+                self._last_auto_output = folder
         else:
-            path, _ = QFileDialog.getSaveFileName(self, self.tr_mgr.t("output_path"), "ultrapack_bundle.exe", "Self-Extracting EXE (*.exe)")
+            ext = self._current_package_ext()
+            base = input_base_name(Path(self.input_list.item(0).text())) if self.input_list.count() > 0 else "archive"
+            if self._custom_output_dir:
+                start_dir = self._custom_output_dir
+            elif cur_txt:
+                p = Path(cur_txt)
+                start_dir = p if p.is_dir() else p.parent
+            elif self.input_list.count() > 0:
+                start_dir = Path(self.input_list.item(0).text()).parent
+            else:
+                start_dir = Path.cwd()
+            initial_path = str(resolve_unique_archive_path(start_dir, base, ext))
+            file_filter = (
+                "7z Archive (*.7z);;ZIP Archive (*.zip)"
+                if mode == OutputMode.ARCHIVE_7Z
+                else "Self-Extracting EXE (*.exe)"
+            )
+            path, _ = QFileDialog.getSaveFileName(
+                self, self.tr_mgr.t("output_path"), initial_path, file_filter
+            )
             if path:
+                chosen = Path(path)
+                self._custom_output_dir = chosen.parent
                 self.out_edit.setText(path)
+                if chosen.stem == base or chosen.stem.startswith(f"{base}_"):
+                    self._last_auto_output = path
+                else:
+                    self._last_auto_output = ""
 
     def _start_job(self, dry_run: bool) -> None:
         t = self.tr_mgr.t
@@ -891,6 +994,7 @@ class UltraPackWindow(QMainWindow):
             reencode_audio=self.chk_audio.isChecked(),
             image_format=ImageFormat(self.imgfmt_combo.currentData()),
             in_place=(out_path is None and mode == OutputMode.OPTIMIZE),
+            separate_packages=self._is_separate_packages(),
         )
 
         self.cancel_event.clear()
@@ -919,6 +1023,9 @@ class UltraPackWindow(QMainWindow):
             self.progress_bar.setValue(int(current / total * 100))
         if name == "__PACKING__":
             self.status_lbl.setText(self.tr_mgr.t("status_packing"))
+        elif name.startswith("__PACKING__:"):
+            pkg_name = name.split(":", 1)[1]
+            self.status_lbl.setText(self.tr_mgr.t("status_packing_named", name=pkg_name))
         else:
             self.status_lbl.setText(self.tr_mgr.t("status_running", current=current, total=total, name=name))
 
@@ -966,7 +1073,13 @@ class UltraPackWindow(QMainWindow):
             skip=skip_cnt,
             fail=fail_cnt,
         )
-        if report.archive_path:
+        if len(report.archive_paths) > 1:
+            summary += "  |  " + t(
+                "summary_packages_multi",
+                count=len(report.archive_paths),
+                size=format_bytes(report.archive_size),
+            )
+        elif report.archive_path:
             summary += f"  |  {report.archive_path.name} ({format_bytes(report.archive_size)})"
         self.summary_lbl.setText(summary)
 

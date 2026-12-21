@@ -39,6 +39,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output mode: optimize, archive_7z, or sfx_exe",
     )
     parser.add_argument("-o", "--output", type=str, default=None, help="Output folder or archive file path")
+    parser.add_argument(
+        "--separate-packages",
+        action="store_true",
+        help="Create a separate archive per input folder/file in archive_7z or sfx_exe mode",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Preview plan without modifying files")
     parser.add_argument("--no-recursive", action="store_true", help="Do not scan subfolders")
     parser.add_argument("--video-codec", choices=["av1", "hevc"], default="av1", help="Video codec (default: av1)")
@@ -119,6 +124,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         reencode_audio=args.reencode_audio,
         image_format=ImageFormat(args.image_format),
         in_place=(out_path is None and mode == OutputMode.OPTIMIZE),
+        separate_packages=args.separate_packages,
     )
 
     engine = CompressionEngine(tools)
@@ -154,7 +160,14 @@ def main(argv: Optional[list[str]] = None) -> int:
             fail=fail_cnt,
         )
     )
-    if report.archive_path:
+    if len(report.archive_paths) > 1:
+        for pkg in report.archive_paths:
+            try:
+                sz = format_bytes(pkg.stat().st_size)
+            except OSError:
+                sz = "?"
+            print(f"Package: {pkg} ({sz})")
+    elif report.archive_path:
         print(f"Package: {report.archive_path} ({format_bytes(report.archive_size)})")
     if report.log_path:
         print(f"Log: {report.log_path}")

@@ -46,6 +46,33 @@ def classify_file(path: Path) -> str:
     return "general"
 
 
+def input_base_name(path: Path) -> str:
+    """Return the output archive base name derived from an input folder or file path."""
+    if path.is_dir():
+        name = path.name
+    else:
+        name = path.stem if path.suffix else path.name
+    return name or path.drive.rstrip(":\\/") or "archive"
+
+
+def resolve_unique_archive_path(
+    output_dir: Path,
+    base_name: str,
+    ext: str,
+    reserved: Optional[set[str]] = None,
+) -> Path:
+    """Return a non-colliding archive path in output_dir, appending _2, _3, ... if needed."""
+    clean_ext = ext if ext.startswith(".") else f".{ext}"
+    candidate = output_dir / f"{base_name}{clean_ext}"
+    idx = 2
+    while candidate.exists() or (reserved is not None and str(candidate).casefold() in reserved):
+        candidate = output_dir / f"{base_name}_{idx}{clean_ext}"
+        idx += 1
+    if reserved is not None:
+        reserved.add(str(candidate).casefold())
+    return candidate
+
+
 class CompressionEngine:
     """Orchestrates single-file and recursive batch compression and packaging."""
 
@@ -219,6 +246,148 @@ class CompressionEngine:
             results=results,
         )
 
+    def _package_extension(self, cfg: CompressionConfig) -> str:
+        if cfg.mode == OutputMode.SFX_EXE:
+            return ".exe"
+        return ".7z" if self.tools.get("7z").found else ".zip"
+
+    def _process_file(
+        self,
+        src: Path,
+        rel: Path,
+        cfg: CompressionConfig,
+        is_package_mode: bool,
+        staging_dir: Optional[Path],
+        cancel_event: Optional[threading.Event],
+        logger: logging.Logger,
+    ) -> FileResult:
+        try:
+            if is_package_mode and staging_dir is not None:
+                dest_dir = (staging_dir / rel).parent
+                in_place = False
+            elif cfg.output_path and cfg.mode == OutputMode.OPTIMIZE and not cfg.in_place:
+                dest_dir = (cfg.output_path / rel).parent
+                in_place = False
+            else:
+                dest_dir = src.parent
+                in_place = cfg.in_place
+
+            cat = classify_file(src)
+            if cat == "video":
+                res = self.video_comp.compress(
+                    src, dest_dir, cfg, in_place=in_place, cancel_event=cancel_event
+                )
+            elif cat == "image":
+                res = self.image_comp.compress(src, dest_dir, cfg, in_place=in_place)
+            elif cat == "archive":
+                orig_size = src.stat().st_size
+                if is_package_mode:
+                    dest_dir.mkdir(parents=True, exist_ok=True)
+                    target = dest_dir / src.name
+                    shutil.copy2(src, target)
+                    res = FileResult(
+                        source=src,
+                        output=target,
+                        category="archive",
+                        status=FileStatus.KEPT_ORIGINAL,
+                        original_size=orig_size,
+                        final_size=orig_size,
+                        method="staged_raw",
+                        message="Staged for 7z",
+                    )
+                else:
+                    res = FileResult(
+                        source=src,
+                        output=src,
+                        category="archive",
+                        status=FileStatus.SKIPPED,
+                        original_size=orig_size,
+                        final_size=orig_size,
+                        method="skip_archive",
+                        message="Already compressed",
+                    )
+            else:
+                if is_package_mode:
+                    # Let 7z LZMA2 Ultra solid compression handle general files directly
+                    orig_size = src.stat().st_size
+                    dest_dir.mkdir(parents=True, exist_ok=True)
+                    target = dest_dir / src.name
+                    shutil.copy2(src, target)
+                    res = FileResult(
+                        source=src,
+                        output=target,
+                        category="general",
+                        status=FileStatus.KEPT_ORIGINAL,
+                        original_size=orig_size,
+                        final_size=orig_size,
+                        method="staged_for_lzma2",
+                        message="Queued for solid LZMA2",
+                    )
+                elif cfg.compress_general_in_optimize:
+                    res = self.general_comp.compress(src, dest_dir, in_place=in_place)
+                else:
+                    orig_size = src.stat().st_size
+                    res = FileResult(
+                        source=src,
+                        output=src,
+                        category="general",
+                        status=FileStatus.SKIPPED,
+                        original_size=orig_size,
+                        final_size=orig_size,
+                        method="skipped",
+                        message="General compression disabled",
+                    )
+
+            # In package mode, if media was KEPT_ORIGINAL or SKIPPED, copy original to staging
+            if is_package_mode and staging_dir is not None and res.status in (
+                FileStatus.KEPT_ORIGINAL,
+                FileStatus.SKIPPED,
+            ):
+                staged_target = staging_dir / rel
+                staged_target.parent.mkdir(parents=True, exist_ok=True)
+                if not staged_target.exists():
+                    shutil.copy2(src, staged_target)
+            elif (
+                cfg.mode == OutputMode.OPTIMIZE
+                and not in_place
+                and cfg.output_path is not None
+                and res.status in (FileStatus.KEPT_ORIGINAL, FileStatus.SKIPPED)
+            ):
+                mirror_target = cfg.output_path / rel
+                mirror_target.parent.mkdir(parents=True, exist_ok=True)
+                if not mirror_target.exists():
+                    shutil.copy2(src, mirror_target)
+                res.output = mirror_target
+
+            logger.info(
+                "[%s] %s | %d -> %d | %s | %s",
+                res.status.value,
+                src,
+                res.original_size,
+                res.final_size,
+                res.method,
+                res.message,
+            )
+            return res
+        except Exception as exc:
+            # Rule 3: Never stop batch on corrupt/locked file; log and continue
+            try:
+                orig_size = src.stat().st_size if src.exists() else 0
+            except Exception:
+                orig_size = 0
+            err_res = FileResult(
+                source=src,
+                output=None,
+                category=classify_file(src),
+                status=FileStatus.FAILED,
+                original_size=orig_size,
+                final_size=orig_size,
+                method="error",
+                message=str(exc),
+            )
+            logger.error("[failed] %s | %s", src, exc)
+            return err_res
+
     def run(
         self,
         inputs: list[Path],
@@ -231,12 +400,36 @@ class CompressionEngine:
             return self.plan_dry_run(inputs, cfg)
 
         started = datetime.datetime.now().isoformat(timespec="seconds")
-        items = self.discover_files(inputs, recursive=cfg.recursive)
+        is_package_mode = cfg.mode in (OutputMode.ARCHIVE_7Z, OutputMode.SFX_EXE)
+
+        # Discover inputs before creating the log file so ultrapack.log is never ingested
+        groups: list[tuple[Path, list[tuple[Path, Path]]]] = []
+        items: list[tuple[Path, Path]] = []
+        if is_package_mode and cfg.separate_packages:
+            unique_inputs: list[Path] = []
+            seen_inputs: set[Path] = set()
+            for item in inputs:
+                try:
+                    rp = item.resolve()
+                except OSError:
+                    continue
+                if rp.exists() and rp not in seen_inputs:
+                    seen_inputs.add(rp)
+                    unique_inputs.append(rp)
+            for inp in unique_inputs:
+                group_items = self.discover_files([inp], recursive=cfg.recursive)
+                if group_items:
+                    groups.append((inp, group_items))
+        else:
+            items = self.discover_files(inputs, recursive=cfg.recursive)
 
         if cfg.log_file:
             log_path = cfg.log_file
         elif cfg.output_path and cfg.mode != OutputMode.OPTIMIZE:
-            log_path = cfg.output_path.parent / LOG_FILENAME
+            is_dir_out = cfg.output_path.is_dir() or (
+                cfg.separate_packages and cfg.output_path.suffix.lower() not in (".7z", ".exe", ".zip")
+            )
+            log_path = (cfg.output_path / LOG_FILENAME) if is_dir_out else (cfg.output_path.parent / LOG_FILENAME)
         elif inputs:
             base = inputs[0] if inputs[0].is_dir() else inputs[0].parent
             log_path = base / LOG_FILENAME
@@ -244,7 +437,6 @@ class CompressionEngine:
             log_path = Path.cwd() / LOG_FILENAME
 
         logger, log_path = self._setup_logger(log_path)
-        logger.info("UltraPack started | mode=%s | items=%d", cfg.mode.value, len(items))
 
         report = BatchReport(
             mode=cfg.mode,
@@ -253,180 +445,164 @@ class CompressionEngine:
             log_path=log_path,
         )
 
-        is_package_mode = cfg.mode in (OutputMode.ARCHIVE_7Z, OutputMode.SFX_EXE)
-        staging_dir: Optional[Path] = None
-        if is_package_mode:
-            staging_dir = Path(tempfile.mkdtemp(prefix="ultrapack_stage_"))
-
-        total = len(items)
         try:
-            for idx, (src, rel) in enumerate(items, start=1):
-                if cancel_event and cancel_event.is_set():
-                    report.cancelled = True
-                    logger.warning("Cancelled by user at %d/%d", idx, total)
-                    break
-
-                if progress_cb:
-                    progress_cb(idx, total, src.name)
-
-                try:
-                    if is_package_mode and staging_dir is not None:
-                        dest_dir = (staging_dir / rel).parent
-                        in_place = False
-                    elif cfg.output_path and cfg.mode == OutputMode.OPTIMIZE and not cfg.in_place:
-                        dest_dir = (cfg.output_path / rel).parent
-                        in_place = False
-                    else:
-                        dest_dir = src.parent
-                        in_place = cfg.in_place
-
-                    cat = classify_file(src)
-                    if cat == "video":
-                        res = self.video_comp.compress(
-                            src, dest_dir, cfg, in_place=in_place, cancel_event=cancel_event
-                        )
-                    elif cat == "image":
-                        res = self.image_comp.compress(src, dest_dir, cfg, in_place=in_place)
-                    elif cat == "archive":
-                        orig_size = src.stat().st_size
-                        if is_package_mode:
-                            dest_dir.mkdir(parents=True, exist_ok=True)
-                            target = dest_dir / src.name
-                            shutil.copy2(src, target)
-                            res = FileResult(
-                                source=src,
-                                output=target,
-                                category="archive",
-                                status=FileStatus.KEPT_ORIGINAL,
-                                original_size=orig_size,
-                                final_size=orig_size,
-                                method="staged_raw",
-                                message="Staged for 7z",
-                            )
-                        else:
-                            res = FileResult(
-                                source=src,
-                                output=src,
-                                category="archive",
-                                status=FileStatus.SKIPPED,
-                                original_size=orig_size,
-                                final_size=orig_size,
-                                method="skip_archive",
-                                message="Already compressed",
-                            )
-                    else:
-                        if is_package_mode:
-                            # Let 7z LZMA2 Ultra solid compression handle general files directly
-                            orig_size = src.stat().st_size
-                            dest_dir.mkdir(parents=True, exist_ok=True)
-                            target = dest_dir / src.name
-                            shutil.copy2(src, target)
-                            res = FileResult(
-                                source=src,
-                                output=target,
-                                category="general",
-                                status=FileStatus.KEPT_ORIGINAL,
-                                original_size=orig_size,
-                                final_size=orig_size,
-                                method="staged_for_lzma2",
-                                message="Queued for solid LZMA2",
-                            )
-                        elif cfg.compress_general_in_optimize:
-                            res = self.general_comp.compress(src, dest_dir, in_place=in_place)
-                        else:
-                            orig_size = src.stat().st_size
-                            res = FileResult(
-                                source=src,
-                                output=src,
-                                category="general",
-                                status=FileStatus.SKIPPED,
-                                original_size=orig_size,
-                                final_size=orig_size,
-                                method="skipped",
-                                message="General compression disabled",
-                            )
-
-                    # In package mode, if media was KEPT_ORIGINAL or SKIPPED, copy original to staging
-                    if is_package_mode and staging_dir is not None and res.status in (
-                        FileStatus.KEPT_ORIGINAL,
-                        FileStatus.SKIPPED,
-                    ):
-                        staged_target = staging_dir / rel
-                        staged_target.parent.mkdir(parents=True, exist_ok=True)
-                        if not staged_target.exists():
-                            shutil.copy2(src, staged_target)
-                    elif (
-                        cfg.mode == OutputMode.OPTIMIZE
-                        and not in_place
-                        and cfg.output_path is not None
-                        and res.status in (FileStatus.KEPT_ORIGINAL, FileStatus.SKIPPED)
-                    ):
-                        mirror_target = cfg.output_path / rel
-                        mirror_target.parent.mkdir(parents=True, exist_ok=True)
-                        if not mirror_target.exists():
-                            shutil.copy2(src, mirror_target)
-                        res.output = mirror_target
-
-                    report.results.append(res)
-                    logger.info(
-                        "[%s] %s | %d -> %d | %s | %s",
-                        res.status.value,
-                        src,
-                        res.original_size,
-                        res.final_size,
-                        res.method,
-                        res.message,
-                    )
-                except Exception as exc:
-                    # Rule 3: Never stop batch on corrupt/locked file; log and continue
-                    try:
-                        orig_size = src.stat().st_size if src.exists() else 0
-                    except Exception:
-                        orig_size = 0
-                    err_res = FileResult(
-                        source=src,
-                        output=None,
-                        category=classify_file(src),
-                        status=FileStatus.FAILED,
-                        original_size=orig_size,
-                        final_size=orig_size,
-                        method="error",
-                        message=str(exc),
-                    )
-                    report.results.append(err_res)
-                    logger.error("[failed] %s | %s", src, exc)
-
-            if is_package_mode and staging_dir is not None and not report.cancelled:
-                if progress_cb:
-                    progress_cb(total, total, "__PACKING__")
-                out_file = cfg.output_path or (Path.cwd() / ("ultrapack_bundle.exe" if cfg.mode == OutputMode.SFX_EXE else "ultrapack_bundle.7z"))
-                ok_pkg, pkg_msg, final_pkg_path = self.packager.build_package(
-                    staging_dir=staging_dir,
-                    output_file=out_file,
-                    sfx=(cfg.mode == OutputMode.SFX_EXE),
-                    cancel_event=cancel_event,
+            if is_package_mode and cfg.separate_packages:
+                total = sum(len(g_items) for _, g_items in groups)
+                logger.info(
+                    "UltraPack started | mode=%s | separate=True | groups=%d | items=%d",
+                    cfg.mode.value,
+                    len(groups),
+                    total,
                 )
-                if ok_pkg and final_pkg_path.is_file():
-                    report.archive_path = final_pkg_path
-                    report.archive_size = final_pkg_path.stat().st_size
-                    logger.info("Package built: %s (%d bytes) via %s", final_pkg_path, report.archive_size, pkg_msg)
-                else:
-                    logger.error("Package build failed: %s", pkg_msg)
-                    report.results.append(
-                        FileResult(
-                            source=out_file,
-                            output=None,
-                            category="package",
-                            status=FileStatus.FAILED,
-                            original_size=0,
-                            final_size=0,
-                            method="packager",
-                            message=pkg_msg,
+
+                out_dir: Optional[Path] = None
+                if cfg.output_path is not None:
+                    if cfg.output_path.suffix.lower() in (".7z", ".exe", ".zip") and not cfg.output_path.is_dir():
+                        out_dir = cfg.output_path.parent
+                    else:
+                        out_dir = cfg.output_path
+
+                ext = self._package_extension(cfg)
+                reserved_outputs: set[str] = set()
+                processed = 0
+
+                for inp, group_items in groups:
+                    if cancel_event and cancel_event.is_set():
+                        report.cancelled = True
+                        logger.warning("Cancelled by user at %d/%d", processed, total)
+                        break
+
+                    staging_dir = Path(tempfile.mkdtemp(prefix="ultrapack_stage_"))
+                    try:
+                        for src, rel in group_items:
+                            if cancel_event and cancel_event.is_set():
+                                report.cancelled = True
+                                logger.warning("Cancelled by user at %d/%d", processed, total)
+                                break
+                            processed += 1
+                            if progress_cb:
+                                progress_cb(processed, total, src.name)
+                            res = self._process_file(src, rel, cfg, True, staging_dir, cancel_event, logger)
+                            report.results.append(res)
+
+                        if not report.cancelled:
+                            target_dir = out_dir if out_dir is not None else inp.parent
+                            out_file = resolve_unique_archive_path(
+                                target_dir,
+                                input_base_name(inp),
+                                ext,
+                                reserved=reserved_outputs,
+                            )
+                            if progress_cb:
+                                progress_cb(processed, total, f"__PACKING__:{out_file.name}")
+                            ok_pkg, pkg_msg, final_pkg_path = self.packager.build_package(
+                                staging_dir=staging_dir,
+                                output_file=out_file,
+                                sfx=(cfg.mode == OutputMode.SFX_EXE),
+                                cancel_event=cancel_event,
+                            )
+                            if ok_pkg and final_pkg_path.is_file():
+                                pkg_size = final_pkg_path.stat().st_size
+                                report.archive_paths.append(final_pkg_path)
+                                report.archive_path = report.archive_path or final_pkg_path
+                                report.archive_size += pkg_size
+                                logger.info(
+                                    "Package built: %s (%d bytes) via %s",
+                                    final_pkg_path,
+                                    pkg_size,
+                                    pkg_msg,
+                                )
+                            else:
+                                logger.error("Package build failed for %s: %s", out_file, pkg_msg)
+                                report.results.append(
+                                    FileResult(
+                                        source=out_file,
+                                        output=None,
+                                        category="package",
+                                        status=FileStatus.FAILED,
+                                        original_size=0,
+                                        final_size=0,
+                                        method="packager",
+                                        message=pkg_msg,
+                                    )
+                                )
+                    finally:
+                        if staging_dir.exists():
+                            shutil.rmtree(staging_dir, ignore_errors=True)
+            else:
+                total = len(items)
+                logger.info("UltraPack started | mode=%s | separate=False | items=%d", cfg.mode.value, total)
+
+                staging_dir = Path(tempfile.mkdtemp(prefix="ultrapack_stage_")) if is_package_mode else None
+                try:
+                    for idx, (src, rel) in enumerate(items, start=1):
+                        if cancel_event and cancel_event.is_set():
+                            report.cancelled = True
+                            logger.warning("Cancelled by user at %d/%d", idx, total)
+                            break
+
+                        if progress_cb:
+                            progress_cb(idx, total, src.name)
+
+                        res = self._process_file(src, rel, cfg, is_package_mode, staging_dir, cancel_event, logger)
+                        report.results.append(res)
+
+                    if is_package_mode and staging_dir is not None and not report.cancelled and items:
+                        ext = self._package_extension(cfg)
+                        default_base = input_base_name(inputs[0]) if inputs else "ultrapack_bundle"
+                        if cfg.output_path is not None:
+                            if (
+                                cfg.output_path.is_dir()
+                                or cfg.output_path.suffix.lower() not in (".7z", ".exe", ".zip")
+                            ):
+                                out_file = resolve_unique_archive_path(cfg.output_path, default_base, ext)
+                            else:
+                                out_file = resolve_unique_archive_path(
+                                    cfg.output_path.parent,
+                                    cfg.output_path.stem or default_base,
+                                    ext,
+                                )
+                        else:
+                            target_dir = inputs[0].parent if inputs else Path.cwd()
+                            out_file = resolve_unique_archive_path(target_dir, default_base, ext)
+
+                        if progress_cb:
+                            progress_cb(total, total, f"__PACKING__:{out_file.name}")
+
+                        ok_pkg, pkg_msg, final_pkg_path = self.packager.build_package(
+                            staging_dir=staging_dir,
+                            output_file=out_file,
+                            sfx=(cfg.mode == OutputMode.SFX_EXE),
+                            cancel_event=cancel_event,
                         )
-                    )
+                        if ok_pkg and final_pkg_path.is_file():
+                            report.archive_path = final_pkg_path
+                            report.archive_paths = [final_pkg_path]
+                            report.archive_size = final_pkg_path.stat().st_size
+                            logger.info(
+                                "Package built: %s (%d bytes) via %s",
+                                final_pkg_path,
+                                report.archive_size,
+                                pkg_msg,
+                            )
+                        else:
+                            logger.error("Package build failed: %s", pkg_msg)
+                            report.results.append(
+                                FileResult(
+                                    source=out_file,
+                                    output=None,
+                                    category="package",
+                                    status=FileStatus.FAILED,
+                                    original_size=0,
+                                    final_size=0,
+                                    method="packager",
+                                    message=pkg_msg,
+                                )
+                            )
+                finally:
+                    if staging_dir and staging_dir.exists():
+                        shutil.rmtree(staging_dir, ignore_errors=True)
         finally:
-            if staging_dir and staging_dir.exists():
-                shutil.rmtree(staging_dir, ignore_errors=True)
             for handler in list(logger.handlers):
                 handler.close()
                 logger.removeHandler(handler)
@@ -443,6 +619,7 @@ def export_report_json(report: BatchReport, path: Path) -> None:
         "finished_at": report.finished_at,
         "cancelled": report.cancelled,
         "archive_path": str(report.archive_path) if report.archive_path else None,
+        "archive_paths": [str(p) for p in report.archive_paths],
         "archive_size": report.archive_size,
         "total_original_bytes": report.total_original_bytes,
         "total_final_bytes": report.total_final_bytes,
