@@ -28,6 +28,7 @@ class HybridPackager:
         output_file: Path,
         sfx: bool = False,
         cancel_event: Optional[threading.Event] = None,
+        pause_event: Optional[threading.Event] = None,
     ) -> tuple[bool, str, Path]:
         """Create .7z or SFX .exe from staging_dir. Returns (ok, message, final_path)."""
         output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +61,13 @@ class HybridPackager:
                 cmd.append(f"-sfx{sfx_mod.path}")
             cmd.extend([str(tmp_archive), "."])
 
-            res = run_silent(cmd, timeout=7200, cwd=staging_dir, cancel_event=cancel_event)
+            res = run_silent(
+                cmd,
+                timeout=7200,
+                cwd=staging_dir,
+                cancel_event=cancel_event,
+                pause_event=pause_event,
+            )
             if res.returncode != 0 or not tmp_archive.is_file():
                 if tmp_archive.exists():
                     tmp_archive.unlink()

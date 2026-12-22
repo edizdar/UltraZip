@@ -10,9 +10,10 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QObject, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QLibraryInfo, QObject, Qt, QThread, QTranslator, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QDragEnterEvent, QDropEvent, QIcon, QPixmap
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListView,
     QListWidget,
     QMainWindow,
     QMessageBox,
@@ -34,6 +36,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTabWidget,
     QTextBrowser,
+    QTreeView,
     QVBoxLayout,
     QWidget,
 )
@@ -209,12 +212,20 @@ class CompressionWorker(QObject):
     progress = Signal(int, int, str)
     finished = Signal(object)
 
-    def __init__(self, engine: CompressionEngine, inputs: list[Path], cfg: CompressionConfig, cancel_event: threading.Event) -> None:
+    def __init__(
+        self,
+        engine: CompressionEngine,
+        inputs: list[Path],
+        cfg: CompressionConfig,
+        cancel_event: threading.Event,
+        pause_event: threading.Event,
+    ) -> None:
         super().__init__()
         self.engine = engine
         self.inputs = inputs
         self.cfg = cfg
         self.cancel_event = cancel_event
+        self.pause_event = pause_event
 
     def run(self) -> None:
         report = self.engine.run(
@@ -222,6 +233,7 @@ class CompressionWorker(QObject):
             self.cfg,
             progress_cb=lambda idx, total, name: self.progress.emit(idx, total, name),
             cancel_event=self.cancel_event,
+            pause_event=self.pause_event,
         )
         self.finished.emit(report)
 
@@ -263,6 +275,7 @@ class UltraPackWindow(QMainWindow):
         self.packager = HybridPackager(self.tools)
         self.last_report: Optional[BatchReport] = None
         self.cancel_event = threading.Event()
+        self.pause_event = threading.Event()
         self._worker_thread: Optional[QThread] = None
         self._worker: Optional[CompressionWorker] = None
         self._update_thread: Optional[QThread] = None
@@ -271,12 +284,15 @@ class UltraPackWindow(QMainWindow):
         self._extract_worker: Optional[ExtractWorker] = None
         self._last_auto_output: str = ""
         self._custom_output_dir: Optional[Path] = None
+        self._last_status_text: str = ""
+        self._qt_translator: Optional[QTranslator] = None
 
         self._setup_icon()
         self.setMinimumSize(820, 620)
         self.resize(1120, 780)
         self.setStyleSheet(DARK_STYLESHEET)
 
+        self._install_qt_translator(self.tr_mgr.lang)
         self._build_ui()
         self._apply_translations()
         self._refresh_tools_table()
@@ -518,6 +534,10 @@ class UltraPackWindow(QMainWindow):
         self.btn_start.setObjectName("accentBtn")
         self.btn_start.clicked.connect(lambda: self._start_job(dry_run=False))
 
+        self.btn_pause = QPushButton()
+        self.btn_pause.setEnabled(False)
+        self.btn_pause.clicked.connect(self._toggle_pause)
+
         self.btn_cancel = QPushButton()
         self.btn_cancel.setEnabled(False)
         self.btn_cancel.clicked.connect(self._cancel_job)
@@ -532,6 +552,7 @@ class UltraPackWindow(QMainWindow):
 
         act_row.addWidget(self.btn_dry_run)
         act_row.addWidget(self.btn_start)
+        act_row.addWidget(self.btn_pause)
         act_row.addWidget(self.btn_cancel)
         act_row.addStretch(1)
         act_row.addWidget(self.btn_export_json)
@@ -668,6 +689,7 @@ class UltraPackWindow(QMainWindow):
 
         self.btn_dry_run.setText(t("btn_dry_run"))
         self.btn_start.setText(t("btn_start"))
+        self.btn_pause.setText(t("btn_resume") if self.pause_event.is_set() else t("btn_pause"))
         self.btn_cancel.setText(t("btn_cancel"))
         self.btn_export_json.setText(t("btn_export_json"))
         self.btn_export_csv.setText(t("btn_export_csv"))
@@ -708,8 +730,28 @@ class UltraPackWindow(QMainWindow):
         if index == 2:
             self._refresh_tools_table()
 
+    def _install_qt_translator(self, lang: str) -> None:
+        app = QApplication.instance()
+        if app is None:
+            return
+        if self._qt_translator is not None:
+            app.removeTranslator(self._qt_translator)
+            self._qt_translator = None
+        if lang.upper() == "TR":
+            tr = QTranslator(self)
+            candidates = [
+                QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath),
+                str(BUNDLE_DIR / "PySide6" / "translations"),
+            ]
+            for tr_dir in candidates:
+                if tr_dir and tr.load("qtbase_tr", tr_dir):
+                    app.installTranslator(tr)
+                    self._qt_translator = tr
+                    break
+
     def _on_lang_changed(self, code: str) -> None:
         self.tr_mgr.set_lang(code)
+        self._install_qt_translator(code)
         self._apply_translations()
         self._refresh_tools_table()
 
@@ -902,9 +944,26 @@ class UltraPackWindow(QMainWindow):
             self._add_paths(files)
 
     def _browse_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, self.tr_mgr.t("add_folder"))
-        if folder:
-            self._add_paths([folder])
+        t = self.tr_mgr.t
+        dialog = QFileDialog(self, t("add_folder"))
+        dialog.setFileMode(QFileDialog.FileMode.Directory)
+        dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
+        dialog.setOption(QFileDialog.Option.ShowDirsOnly, True)
+        dialog.setLabelText(QFileDialog.DialogLabel.LookIn, t("dlg_look_in"))
+        dialog.setLabelText(QFileDialog.DialogLabel.FileName, t("dlg_directory"))
+        dialog.setLabelText(QFileDialog.DialogLabel.FileType, t("dlg_file_type"))
+        dialog.setLabelText(QFileDialog.DialogLabel.Accept, t("dlg_choose"))
+        dialog.setLabelText(QFileDialog.DialogLabel.Reject, t("dlg_cancel"))
+        dialog.resize(780, 480)
+        for view in dialog.findChildren(QListView):
+            view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        for view in dialog.findChildren(QTreeView):
+            view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+            view.header().resizeSection(0, 280)
+        if dialog.exec():
+            folders = dialog.selectedFiles()
+            if folders:
+                self._add_paths(folders)
 
     def _browse_output(self) -> None:
         mode = OutputMode(self.mode_combo.currentData())
@@ -998,11 +1057,15 @@ class UltraPackWindow(QMainWindow):
         )
 
         self.cancel_event.clear()
+        self.pause_event.clear()
         self.btn_dry_run.setEnabled(False)
         self.btn_start.setEnabled(False)
+        self.btn_pause.setEnabled(True)
+        self.btn_pause.setText(t("btn_pause"))
         self.btn_cancel.setEnabled(True)
         self.progress_bar.setValue(0)
-        self.status_lbl.setText(t("status_scanning"))
+        self._last_status_text = t("status_scanning")
+        self.status_lbl.setText(self._last_status_text)
         self.results_table.setRowCount(0)
 
         if self._worker_thread and self._worker_thread.isRunning():
@@ -1010,7 +1073,7 @@ class UltraPackWindow(QMainWindow):
             self._worker_thread.wait(2000)
 
         self._worker_thread = QThread()
-        self._worker = CompressionWorker(self.engine, inputs, cfg, self.cancel_event)
+        self._worker = CompressionWorker(self.engine, inputs, cfg, self.cancel_event, self.pause_event)
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
         self._worker.progress.connect(self._on_progress)
@@ -1022,18 +1085,24 @@ class UltraPackWindow(QMainWindow):
         if total > 0:
             self.progress_bar.setValue(int(current / total * 100))
         if name == "__PACKING__":
-            self.status_lbl.setText(self.tr_mgr.t("status_packing"))
+            status_text = self.tr_mgr.t("status_packing")
         elif name.startswith("__PACKING__:"):
             pkg_name = name.split(":", 1)[1]
-            self.status_lbl.setText(self.tr_mgr.t("status_packing_named", name=pkg_name))
+            status_text = self.tr_mgr.t("status_packing_named", name=pkg_name)
         else:
-            self.status_lbl.setText(self.tr_mgr.t("status_running", current=current, total=total, name=name))
+            status_text = self.tr_mgr.t("status_running", current=current, total=total, name=name)
+        self._last_status_text = status_text
+        if not self.pause_event.is_set():
+            self.status_lbl.setText(status_text)
 
     def _on_finished(self, report: BatchReport) -> None:
         t = self.tr_mgr.t
         self.last_report = report
+        self.pause_event.clear()
         self.btn_dry_run.setEnabled(True)
         self.btn_start.setEnabled(True)
+        self.btn_pause.setEnabled(False)
+        self.btn_pause.setText(t("btn_pause"))
         self.btn_cancel.setEnabled(False)
         self.btn_export_json.setEnabled(True)
         self.btn_export_csv.setEnabled(True)
@@ -1083,7 +1152,19 @@ class UltraPackWindow(QMainWindow):
             summary += f"  |  {report.archive_path.name} ({format_bytes(report.archive_size)})"
         self.summary_lbl.setText(summary)
 
+    def _toggle_pause(self) -> None:
+        t = self.tr_mgr.t
+        if self.pause_event.is_set():
+            self.pause_event.clear()
+            self.btn_pause.setText(t("btn_pause"))
+            self.status_lbl.setText(self._last_status_text or t("status_resuming"))
+        else:
+            self.pause_event.set()
+            self.btn_pause.setText(t("btn_resume"))
+            self.status_lbl.setText(t("status_paused"))
+
     def _cancel_job(self) -> None:
+        self.pause_event.clear()
         self.cancel_event.set()
 
     def _export_json(self) -> None:
@@ -1234,6 +1315,7 @@ class UltraPackWindow(QMainWindow):
         )
 
     def closeEvent(self, event) -> None:
+        self.pause_event.clear()
         self.cancel_event.set()
         if self._update_thread and self._update_thread.isRunning():
             self._update_thread.quit()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import shutil
 import subprocess
@@ -16,14 +17,36 @@ from .models import ToolInfo
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def _suspend_process(proc: subprocess.Popen[str]) -> bool:
+    """Suspend a running Windows process handle via NtSuspendProcess."""
+    if os.name != "nt":
+        return False
+    try:
+        ret = ctypes.windll.ntdll.NtSuspendProcess(int(proc._handle))  # type: ignore[attr-defined]
+        return ret == 0
+    except Exception:
+        return False
+
+
+def _resume_process(proc: subprocess.Popen[str]) -> None:
+    """Resume a suspended Windows process handle via NtResumeProcess."""
+    if os.name != "nt":
+        return
+    try:
+        ctypes.windll.ntdll.NtResumeProcess(int(proc._handle))  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
+
 def run_silent(
     cmd: list[str],
     timeout: Optional[int] = None,
     cwd: Optional[Path] = None,
     cancel_event: Optional[threading.Event] = None,
+    pause_event: Optional[threading.Event] = None,
     discard_stdout: bool = False,
 ) -> subprocess.CompletedProcess[str]:
-    """Run a subprocess without flashing a console window, supporting cancellation."""
+    """Run a subprocess without flashing a console window, supporting pause, cancel, and safe pipe draining."""
     kwargs: dict[str, object] = {
         "stdout": subprocess.DEVNULL if discard_stdout else subprocess.PIPE,
         "stderr": subprocess.PIPE,
@@ -36,36 +59,87 @@ def run_silent(
     if cwd is not None:
         kwargs["cwd"] = str(cwd)
 
-    if cancel_event is None:
+    if cancel_event is None and pause_event is None:
         if timeout is not None:
             kwargs["timeout"] = timeout
         return subprocess.run(cmd, **kwargs)  # type: ignore[arg-type]
 
     proc = subprocess.Popen(cmd, **kwargs)  # type: ignore[arg-type]
+    stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
+
+    def _drain(stream, sink: list[str]) -> None:
+        if stream is None:
+            return
+        try:
+            data = stream.read()
+            if data:
+                sink.append(data)
+        except Exception:
+            pass
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    t_out: Optional[threading.Thread] = None
+    if not discard_stdout and proc.stdout is not None:
+        t_out = threading.Thread(target=_drain, args=(proc.stdout, stdout_chunks), daemon=True)
+        t_out.start()
+    t_err = threading.Thread(target=_drain, args=(proc.stderr, stderr_chunks), daemon=True)
+    t_err.start()
+
+    def _join_readers(wait_s: float = 5.0) -> tuple[str, str]:
+        if t_out is not None:
+            t_out.join(timeout=wait_s)
+        t_err.join(timeout=wait_s)
+        return "".join(stdout_chunks), "".join(stderr_chunks)
+
     deadline = (time.monotonic() + timeout) if timeout is not None else None
+    is_suspended = False
+    pause_started = 0.0
     try:
         while proc.poll() is None:
-            if cancel_event.is_set():
+            if cancel_event is not None and cancel_event.is_set():
+                if is_suspended:
+                    _resume_process(proc)
+                    is_suspended = False
                 proc.terminate()
                 try:
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-                stdout_data, stderr_data = proc.communicate()
+                stdout_data, stderr_data = _join_readers(wait_s=2.0)
                 return subprocess.CompletedProcess(
-                    cmd, -1, stdout_data or "", (stderr_data or "") + "\nCancelled"
+                    cmd, -1, stdout_data, stderr_data + "\nCancelled"
                 )
+            if pause_event is not None and pause_event.is_set():
+                if not is_suspended:
+                    _suspend_process(proc)
+                    is_suspended = True
+                    pause_started = time.monotonic()
+                time.sleep(0.1)
+                continue
+            elif is_suspended:
+                _resume_process(proc)
+                is_suspended = False
+                if deadline is not None:
+                    deadline += time.monotonic() - pause_started
+
             if deadline is not None and time.monotonic() > deadline:
                 proc.kill()
-                proc.communicate()
+                _join_readers(wait_s=2.0)
                 raise subprocess.TimeoutExpired(cmd, timeout or 0)
-            time.sleep(0.15)
-        stdout_data, stderr_data = proc.communicate()
-        return subprocess.CompletedProcess(cmd, proc.returncode, stdout_data or "", stderr_data or "")
+            time.sleep(0.1)
+        stdout_data, stderr_data = _join_readers(wait_s=5.0)
+        return subprocess.CompletedProcess(cmd, proc.returncode, stdout_data, stderr_data)
     except Exception:
+        if is_suspended:
+            _resume_process(proc)
         if proc.poll() is None:
             proc.kill()
-            proc.communicate()
+            _join_readers(wait_s=2.0)
         raise
 
 

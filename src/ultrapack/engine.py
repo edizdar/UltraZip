@@ -260,6 +260,7 @@ class CompressionEngine:
         staging_dir: Optional[Path],
         cancel_event: Optional[threading.Event],
         logger: logging.Logger,
+        pause_event: Optional[threading.Event] = None,
     ) -> FileResult:
         try:
             if is_package_mode and staging_dir is not None:
@@ -275,7 +276,12 @@ class CompressionEngine:
             cat = classify_file(src)
             if cat == "video":
                 res = self.video_comp.compress(
-                    src, dest_dir, cfg, in_place=in_place, cancel_event=cancel_event
+                    src,
+                    dest_dir,
+                    cfg,
+                    in_place=in_place,
+                    cancel_event=cancel_event,
+                    pause_event=pause_event,
                 )
             elif cat == "image":
                 res = self.image_comp.compress(src, dest_dir, cfg, in_place=in_place)
@@ -338,15 +344,21 @@ class CompressionEngine:
                         message="General compression disabled",
                     )
 
-            # In package mode, if media was KEPT_ORIGINAL or SKIPPED, copy original to staging
+            # In package mode, always preserve original if not compressed (never drop FAILED files)
             if is_package_mode and staging_dir is not None and res.status in (
                 FileStatus.KEPT_ORIGINAL,
                 FileStatus.SKIPPED,
+                FileStatus.FAILED,
             ):
                 staged_target = staging_dir / rel
-                staged_target.parent.mkdir(parents=True, exist_ok=True)
-                if not staged_target.exists():
-                    shutil.copy2(src, staged_target)
+                try:
+                    staged_target.parent.mkdir(parents=True, exist_ok=True)
+                    if src.is_file() and not staged_target.exists():
+                        shutil.copy2(src, staged_target)
+                    if res.status == FileStatus.FAILED and staged_target.exists():
+                        res.message = f"{res.message} (original preserved in package)"
+                except OSError:
+                    pass
             elif (
                 cfg.mode == OutputMode.OPTIMIZE
                 and not in_place
@@ -375,6 +387,17 @@ class CompressionEngine:
                 orig_size = src.stat().st_size if src.exists() else 0
             except Exception:
                 orig_size = 0
+            msg = str(exc)
+            if is_package_mode and staging_dir is not None and src.is_file():
+                staged_target = staging_dir / rel
+                try:
+                    staged_target.parent.mkdir(parents=True, exist_ok=True)
+                    if not staged_target.exists():
+                        shutil.copy2(src, staged_target)
+                    if staged_target.exists():
+                        msg = f"{msg} (original preserved in package)"
+                except OSError:
+                    pass
             err_res = FileResult(
                 source=src,
                 output=None,
@@ -383,10 +406,23 @@ class CompressionEngine:
                 original_size=orig_size,
                 final_size=orig_size,
                 method="error",
-                message=str(exc),
+                message=msg,
             )
             logger.error("[failed] %s | %s", src, exc)
             return err_res
+
+    def _wait_if_paused(
+        self,
+        pause_event: Optional[threading.Event],
+        cancel_event: Optional[threading.Event],
+    ) -> None:
+        """Block cooperatively while pause_event is set, waking immediately on cancel."""
+        if pause_event is None:
+            return
+        while pause_event.is_set():
+            if cancel_event and cancel_event.is_set():
+                return
+            threading.Event().wait(0.1)
 
     def run(
         self,
@@ -394,6 +430,7 @@ class CompressionEngine:
         cfg: CompressionConfig,
         progress_cb: Optional[ProgressCallback] = None,
         cancel_event: Optional[threading.Event] = None,
+        pause_event: Optional[threading.Event] = None,
     ) -> BatchReport:
         """Execute compression (and packaging if archive_7z/sfx_exe) with fault tolerance."""
         if cfg.dry_run:
@@ -467,6 +504,7 @@ class CompressionEngine:
                 processed = 0
 
                 for inp, group_items in groups:
+                    self._wait_if_paused(pause_event, cancel_event)
                     if cancel_event and cancel_event.is_set():
                         report.cancelled = True
                         logger.warning("Cancelled by user at %d/%d", processed, total)
@@ -475,6 +513,7 @@ class CompressionEngine:
                     staging_dir = Path(tempfile.mkdtemp(prefix="ultrapack_stage_"))
                     try:
                         for src, rel in group_items:
+                            self._wait_if_paused(pause_event, cancel_event)
                             if cancel_event and cancel_event.is_set():
                                 report.cancelled = True
                                 logger.warning("Cancelled by user at %d/%d", processed, total)
@@ -482,10 +521,13 @@ class CompressionEngine:
                             processed += 1
                             if progress_cb:
                                 progress_cb(processed, total, src.name)
-                            res = self._process_file(src, rel, cfg, True, staging_dir, cancel_event, logger)
+                            res = self._process_file(
+                                src, rel, cfg, True, staging_dir, cancel_event, logger, pause_event=pause_event
+                            )
                             report.results.append(res)
 
-                        if not report.cancelled:
+                        self._wait_if_paused(pause_event, cancel_event)
+                        if not report.cancelled and not (cancel_event and cancel_event.is_set()):
                             target_dir = out_dir if out_dir is not None else inp.parent
                             out_file = resolve_unique_archive_path(
                                 target_dir,
@@ -500,6 +542,7 @@ class CompressionEngine:
                                 output_file=out_file,
                                 sfx=(cfg.mode == OutputMode.SFX_EXE),
                                 cancel_event=cancel_event,
+                                pause_event=pause_event,
                             )
                             if ok_pkg and final_pkg_path.is_file():
                                 pkg_size = final_pkg_path.stat().st_size
@@ -536,6 +579,7 @@ class CompressionEngine:
                 staging_dir = Path(tempfile.mkdtemp(prefix="ultrapack_stage_")) if is_package_mode else None
                 try:
                     for idx, (src, rel) in enumerate(items, start=1):
+                        self._wait_if_paused(pause_event, cancel_event)
                         if cancel_event and cancel_event.is_set():
                             report.cancelled = True
                             logger.warning("Cancelled by user at %d/%d", idx, total)
@@ -544,9 +588,12 @@ class CompressionEngine:
                         if progress_cb:
                             progress_cb(idx, total, src.name)
 
-                        res = self._process_file(src, rel, cfg, is_package_mode, staging_dir, cancel_event, logger)
+                        res = self._process_file(
+                            src, rel, cfg, is_package_mode, staging_dir, cancel_event, logger, pause_event=pause_event
+                        )
                         report.results.append(res)
 
+                    self._wait_if_paused(pause_event, cancel_event)
                     if is_package_mode and staging_dir is not None and not report.cancelled and items:
                         ext = self._package_extension(cfg)
                         default_base = input_base_name(inputs[0]) if inputs else "ultrapack_bundle"
@@ -574,6 +621,7 @@ class CompressionEngine:
                             output_file=out_file,
                             sfx=(cfg.mode == OutputMode.SFX_EXE),
                             cancel_event=cancel_event,
+                            pause_event=pause_event,
                         )
                         if ok_pkg and final_pkg_path.is_file():
                             report.archive_path = final_pkg_path

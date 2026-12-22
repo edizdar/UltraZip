@@ -121,6 +121,7 @@ class VideoCompressor:
         cfg: CompressionConfig,
         in_place: bool,
         cancel_event: Optional[threading.Event] = None,
+        pause_event: Optional[threading.Event] = None,
     ) -> FileResult:
         orig_size = source.stat().st_size
         ff = self.tools.get("ffmpeg")
@@ -211,7 +212,7 @@ class VideoCompressor:
                     *container_args,
                     str(tmp_out),
                 ]
-                res = run_silent(cmd, timeout=7200, cancel_event=cancel_event)
+                res = run_silent(cmd, timeout=7200, cancel_event=cancel_event, pause_event=pause_event)
                 if res.returncode == 0 and tmp_out.is_file() and tmp_out.stat().st_size > 0:
                     if tmp_out.stat().st_size < orig_size:
                         encoded_ok = True
@@ -401,13 +402,34 @@ class ImageCompressor:
                 pass
 
         dest_dir.mkdir(parents=True, exist_ok=True)
+
+        # Detect actual format in case a file has a misleading extension (e.g. WebP saved as .png/.jpeg)
+        actual_fmt = ""
+        try:
+            with Image.open(source) as fmt_img:
+                actual_fmt = (fmt_img.format or "").upper()
+        except Exception:
+            actual_fmt = ""
+
+        if method == "cjxl_lossless" and actual_fmt and actual_fmt != "JPEG":
+            if self.tools.get("avifenc").found:
+                method = "avifenc"
+                target_ext = ".avif"
+            else:
+                method = "pillow_webp"
+                target_ext = ".webp"
+
         tmp_out = _make_temp_path(dest_dir, target_ext)
         tmp_png: Optional[Path] = None
 
         try:
-            # avifenc / cjxl only accept jpg/png natively; convert BMP/TIFF to temp PNG first
+            # avifenc / cjxl only accept real jpg/png natively; convert other/misnamed formats to temp PNG first
             encode_src = source
-            if method in ("avifenc", "cjxl") and suffix not in (".jpg", ".jpeg", ".png"):
+            needs_png_conv = method in ("avifenc", "cjxl") and (
+                suffix not in (".jpg", ".jpeg", ".png")
+                or (actual_fmt and actual_fmt not in ("JPEG", "PNG"))
+            )
+            if needs_png_conv:
                 tmp_png = _make_temp_path(dest_dir, ".png")
                 with Image.open(source) as img:
                     conv = img.convert("RGBA" if "A" in img.getbands() else "RGB")

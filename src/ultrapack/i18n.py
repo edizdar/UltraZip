@@ -15,6 +15,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "inputs_title": "Klasör ve Dosyalar (Sürükle-Bırak Destekli)",
         "add_files": "Dosya Ekle",
         "add_folder": "Klasör Ekle",
+        "dlg_look_in": "Konum:",
+        "dlg_directory": "Klasör:",
+        "dlg_file_type": "Dosya türü:",
+        "dlg_choose": "Seç",
+        "dlg_cancel": "İptal",
         "clear_list": "Temizle",
         "recursive": "Alt klasörleri dahil et",
         "selection_summary": "Seçili: {folders} klasör, {files} dosya",
@@ -40,12 +45,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "image_format": "Hedef Görsel Formatı:",
         "btn_dry_run": "Önizleme (Dry-Run)",
         "btn_start": "Başlat",
+        "btn_pause": "Duraklat",
+        "btn_resume": "Devam Et",
         "btn_cancel": "İptal",
         "btn_export_json": "JSON Rapor",
         "btn_export_csv": "CSV Rapor",
         "status_ready": "Hazır.",
         "status_scanning": "Dosyalar taranıyor...",
         "status_running": "İşleniyor: {current}/{total} - {name}",
+        "status_paused": "Duraklatıldı.",
+        "status_resuming": "Devam ediliyor...",
         "status_packing": "Tek paket arşiv oluşturuluyor ve doğrulanıyor...",
         "status_packing_named": "Paket oluşturuluyor: {name}...",
         "status_done": "Tamamlandı.",
@@ -111,7 +120,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Otomatik Seçim: Genel dosyalar algılandı → 7z LZMA2 Ultra / Zstd aktif.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.1.0 — Detaylı Kullanım Rehberi</h2>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.2.1 — Detaylı Kullanım Rehberi</h2>
           <p>UltraPack; video, fotoğraf ve genel dosyaları kaliteden ödün vermeden en küçük boyuta indirir ve isteğe bağlı olarak tek bir <b>.7z</b> arşivine veya kurulum gerektirmeyen kendi kendini açan <b>.exe (SFX)</b> paketine dönüştürür.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">
@@ -161,6 +170,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "inputs_title": "Folders and Files (Drag & Drop Supported)",
         "add_files": "Add Files",
         "add_folder": "Add Folder",
+        "dlg_look_in": "Look in:",
+        "dlg_directory": "Directory:",
+        "dlg_file_type": "Files of type:",
+        "dlg_choose": "Choose",
+        "dlg_cancel": "Cancel",
         "clear_list": "Clear",
         "recursive": "Include subfolders",
         "selection_summary": "Selected: {folders} folder(s), {files} file(s)",
@@ -186,12 +200,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "image_format": "Target Image Format:",
         "btn_dry_run": "Preview (Dry-Run)",
         "btn_start": "Start",
+        "btn_pause": "Pause",
+        "btn_resume": "Resume",
         "btn_cancel": "Cancel",
         "btn_export_json": "JSON Report",
         "btn_export_csv": "CSV Report",
         "status_ready": "Ready.",
         "status_scanning": "Scanning files...",
         "status_running": "Processing: {current}/{total} - {name}",
+        "status_paused": "Paused.",
+        "status_resuming": "Resuming...",
         "status_packing": "Building and verifying single package archive...",
         "status_packing_named": "Building package: {name}...",
         "status_done": "Completed.",
@@ -257,7 +275,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Auto-Select: General files detected → 7z LZMA2 Ultra / Zstd active.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.1.0 — Detailed User Guide</h2>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.2.1 — Detailed User Guide</h2>
           <p>UltraPack shrinks videos, photos, and general files to the smallest possible size without sacrificing quality, and optionally packs everything into a single <b>.7z</b> archive or standalone self-extracting <b>.exe (SFX)</b>.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">

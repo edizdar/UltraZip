@@ -1,5 +1,5 @@
 # PROJE HAFIZASI — UltraPack
-Son güncelleme: 2026-12-21 | Sürüm: v1.1.0 | Branch: main
+Son güncelleme: 2026-12-22 | Sürüm: v1.2.1 | Branch: main
 
 ## 1. Amaç
 Yerel Windows bilgisayarda video, fotoğraf ve genel dosyaları kaliteyi koruyarak en küçük boyuta indiren hibrit sıkıştırma ve paketleme uygulaması (GUI + CLI).
@@ -50,8 +50,8 @@ Geliştirici: Erol Dizdar (`https://www.eroldizdar.tr`), Lisans: MIT, Repo: `htt
 - Tamamlanan: `dist/UltraPack-v1.0.0-win64.exe` (155.153.147 bayt) derlendi.
 - Tamamlanan: `https://github.com/edizdar/UltraPack` public deposu açıldı, `v1.0.0` tag ve GitHub Release (`UltraPack-v1.0.0-win64.exe` ekli) yayınlandı.
 - Tamamlanan: Ekran görüntüleri yerel Windows Qt motoruyla düzeltilip `540c54c` commit'iyle `main` dalına gönderildi.
-- Tamamlanan: `v1.1.0` — tek/ayrı paket seçimi (`separate_packages` / `--separate-packages`), klasör adına dayalı çıktı isimlendirme (`_UltraPack` kaldırıldı), çakışmada otomatik `_2`, `_3` numaralandırma, boş klasör ve noktalı çıktı dizini düzeltmeleri, 14/14 birim testi geçti, `dist/UltraPack-v1.1.0-win64.exe` (155.155.134 bayt) derlendi.
-- Yarım kalan: `v1.1.0` değişiklikleri henüz commit edilmedi ve GitHub'a push/release yapılmadı (kullanıcı onayı bekleniyor).
+- Tamamlanan: `v1.2.1` — pipe deadlock düzeltmesi, Windows `NtSuspendProcess`/`NtResumeProcess` gerçek duraklat/devam, devam edince `status_lbl` anlık güncelleme, `FAILED` dosyaların paket içinde korunması, yanlış uzantılı görsel tespiti, VFR FPS toleransı, çoklu klasör seçimi ve Türkçe `qtbase_tr` pencere çevirisi; 18/18 test geçti.
+- Yarım kalan: `v1.2.1` GitHub push/release yapılmadı (kullanıcı onayı bekleniyor).
 
 ## 6. Bilinen Sorunlar ve Yapılacaklar
 - [ ] İsteğe bağlı (kullanıcı şimdilik erteledi): hız iyileştirmeleri — "Orijinal Halleriyle Hızlı Arşivle" (medya yeniden kodlamayı kapat), 7z sıkıştırma seviyesi seçici (`Hızlı` / `Dengeli -mx=5` / `Ultra -mx=9`), fotoğraflarda paralel işleme ve videoda GPU sonrası yavaş CPU tekrarını kapatma seçeneği.

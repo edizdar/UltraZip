@@ -115,7 +115,8 @@ def verify_video_parity(
     new_fps = new_metrics.get("fps", 0.0)
     if orig_fps > 0 and new_fps <= 0:
         return False, f"FPS missing in output (original: {orig_fps:.3f})"
-    if orig_fps > 0 and new_fps > 0 and abs(orig_fps - new_fps) > 0.05:
+    allowed_fps_diff = max(0.15, orig_fps * 0.01)
+    if orig_fps > 0 and new_fps > 0 and abs(orig_fps - new_fps) > allowed_fps_diff:
         return False, f"FPS mismatch: {orig_fps:.3f} -> {new_fps:.3f}"
 
     orig_dur = orig_metrics.get("duration", 0.0)

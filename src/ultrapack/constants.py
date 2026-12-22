@@ -4,13 +4,13 @@ import sys
 from pathlib import Path
 
 APP_NAME = "UltraPack"
-VERSION = "1.1.0"
+VERSION = "1.2.1"
 AUTHOR = "Erol Dizdar"
 WEBSITE = "https://www.eroldizdar.tr"
 GITHUB_REPO = "edizdar/UltraPack"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
-APP_USER_MODEL_ID = "ErolDizdar.UltraPack.1.1.0"
+APP_USER_MODEL_ID = "ErolDizdar.UltraPack.1.2.1"
 
 ROOT_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent.parent
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", ROOT_DIR)) if getattr(sys, "frozen", False) else ROOT_DIR

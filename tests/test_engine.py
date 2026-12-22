@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -26,7 +27,7 @@ from ultrapack.engine import (  # noqa: E402
 from ultrapack.i18n import TRANSLATIONS  # noqa: E402
 from ultrapack.models import CompressionConfig, FileStatus, ImageFormat, OutputMode  # noqa: E402
 from ultrapack.packager import HybridPackager  # noqa: E402
-from ultrapack.tools import ToolManager  # noqa: E402
+from ultrapack.tools import ToolManager, run_silent  # noqa: E402
 from ultrapack.updater import _parse_version  # noqa: E402
 from ultrapack.verifier import verify_video_parity  # noqa: E402
 
@@ -321,6 +322,79 @@ class UltraPackTests(unittest.TestCase):
         self.assertIsNone(r_empty.archive_path)
         self.assertEqual(r_empty.archive_size, 0)
         self.assertFalse(any(r.status == FileStatus.FAILED for r in r_empty.results))
+
+    def test_failed_file_preserved_in_package(self) -> None:
+        src_dir = self.tmp_dir / "MixedPkg"
+        src_dir.mkdir()
+        corrupt_jpg = src_dir / "broken.jpg"
+        corrupt_bytes = b"not a real jpeg 999999"
+        corrupt_jpg.write_bytes(corrupt_bytes)
+        (src_dir / "ok.txt").write_text("hello world\n" * 40, encoding="utf-8")
+
+        out_dir = self.tmp_dir / "out_preserve"
+        out_dir.mkdir()
+        cfg = CompressionConfig(mode=OutputMode.ARCHIVE_7Z, output_path=out_dir)
+        report = self.engine.run([src_dir], cfg)
+
+        broken_res = next(r for r in report.results if r.source.name == "broken.jpg")
+        self.assertEqual(broken_res.status, FileStatus.FAILED)
+        self.assertIn("original preserved in package", broken_res.message)
+        self.assertIsNotNone(report.archive_path)
+
+        ext_dir = self.tmp_dir / "ext_preserve"
+        ok, msg = HybridPackager(self.tools).extract(report.archive_path, ext_dir)
+        self.assertTrue(ok, msg)
+        extracted_jpg = ext_dir / "MixedPkg" / "broken.jpg"
+        self.assertTrue(extracted_jpg.is_file())
+        self.assertEqual(extracted_jpg.read_bytes(), corrupt_bytes)
+
+    def test_misnamed_image_extension_handled(self) -> None:
+        img = Image.new("RGB", (256, 256), color=(30, 120, 200))
+        misnamed_png = self.tmp_dir / "actually_webp.png"
+        img.save(misnamed_png, format="WEBP", quality=85)
+        img.close()
+
+        cfg = CompressionConfig(
+            mode=OutputMode.OPTIMIZE,
+            convert_modern=True,
+            image_format=ImageFormat.AUTO,
+            in_place=True,
+        )
+        report = self.engine.run([self.tmp_dir], cfg)
+        res = next(r for r in report.results if r.source.name == "actually_webp.png")
+        self.assertNotEqual(res.status, FileStatus.FAILED, res.message)
+
+    def test_video_parity_vfr_tolerance(self) -> None:
+        orig = {"width": 1920, "height": 1080, "fps": 29.459, "duration": 10.0}
+        ok, msg = verify_video_parity(orig, {"width": 1920, "height": 1080, "fps": 29.541, "duration": 10.0})
+        self.assertTrue(ok, msg)
+
+        bad, msg_bad = verify_video_parity(
+            {"width": 1920, "height": 1080, "fps": 60.0, "duration": 10.0},
+            {"width": 1920, "height": 1080, "fps": 30.0, "duration": 10.0},
+        )
+        self.assertFalse(bad)
+        self.assertIn("FPS", msg_bad)
+
+    def test_run_silent_pause_and_resume(self) -> None:
+        pause_ev = threading.Event()
+        cancel_ev = threading.Event()
+        timer = threading.Timer(0.15, pause_ev.set)
+        resume_timer = threading.Timer(0.55, pause_ev.clear)
+        timer.start()
+        resume_timer.start()
+        try:
+            res = run_silent(
+                [sys.executable, "-c", "import time; time.sleep(0.35); print('RESUMED_OK')"],
+                timeout=10,
+                cancel_event=cancel_ev,
+                pause_event=pause_ev,
+            )
+        finally:
+            timer.cancel()
+            resume_timer.cancel()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("RESUMED_OK", res.stdout)
 
 
 if __name__ == "__main__":
