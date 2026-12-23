@@ -27,6 +27,7 @@ from ultrapack.engine import (  # noqa: E402
 from ultrapack.i18n import TRANSLATIONS  # noqa: E402
 from ultrapack.models import CompressionConfig, FileStatus, ImageFormat, OutputMode  # noqa: E402
 from ultrapack.packager import HybridPackager  # noqa: E402
+from ultrapack.store import DEFAULT_STORE_APPS, infer_platform, pick_best_asset  # noqa: E402
 from ultrapack.tools import ToolManager, run_silent  # noqa: E402
 from ultrapack.updater import _parse_version  # noqa: E402
 from ultrapack.verifier import verify_video_parity  # noqa: E402
@@ -395,6 +396,23 @@ class UltraPackTests(unittest.TestCase):
             resume_timer.cancel()
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("RESUMED_OK", res.stdout)
+
+    def test_store_catalog_and_helpers(self) -> None:
+        self.assertGreaterEqual(len(DEFAULT_STORE_APPS), 10)
+        self.assertTrue(any(a.repo == "UltraZip" and a.is_current_app for a in DEFAULT_STORE_APPS))
+        self.assertEqual(infer_platform("ED-Stream-Player", "Chrome extension", "JavaScript"), "Chrome")
+        self.assertEqual(infer_platform("DizdarDosya", "Android TV file manager", "Kotlin"), "Android / TV")
+        self.assertEqual(infer_platform("MediaViewer", "Windows ve Android viewer", "Python"), "Windows / Android")
+        self.assertEqual(infer_platform("CleanSweep", "Windows uninstaller", "C#"), "Windows")
+
+        assets = [
+            {"name": "source.tar.gz", "browser_download_url": "https://example.com/src.tar.gz"},
+            {"name": "App-v1.0.exe", "browser_download_url": "https://example.com/app.exe"},
+            {"name": "App-v1.0.zip", "browser_download_url": "https://example.com/app.zip"},
+        ]
+        best = pick_best_asset(assets)
+        self.assertIsNotNone(best)
+        self.assertEqual(best["name"], "App-v1.0.exe")
 
 
 if __name__ == "__main__":

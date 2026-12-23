@@ -7,8 +7,28 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "app_subtitle": "Hibrit Maksimum Sıkıştırma ve Paketleme Aracı",
         "tab_compress": "Sıkıştır && Paketle",
         "tab_extract": "Arşiv Çıkar",
+        "tab_store": "Uygulama Mağazası",
         "tab_tools": "Araçlar && Kurulum",
         "tab_guide": "Kullanım Rehberi",
+        "btn_store_header": "Mağaza",
+        "adv_options_show": "Gelişmiş Sıkıştırma Ayarları ▸",
+        "adv_options_hide": "Gelişmiş Sıkıştırma Ayarları ▾",
+        "store_title": "ED Uygulama Mağazası — Tüm Uygulamalarım",
+        "store_search_ph": "Uygulama adı veya açıklama ara...",
+        "store_filter_all": "Tüm Platformlar",
+        "store_refresh": "Listeyi Güncelle",
+        "store_open_github": "GitHub",
+        "store_open_profile": "GitHub Profili",
+        "store_download": "İndir",
+        "store_current_badge": "Mevcut Uygulama",
+        "store_status_loading": "Uygulama listesi GitHub'dan güncelleniyor...",
+        "store_status_live": "{count} uygulama yüklendi (GitHub canlı).",
+        "store_status_cached": "{count} uygulama gösteriliyor (yerleşik katalog).",
+        "store_checking_release": "{name} için son sürüm kontrol ediliyor...",
+        "store_downloading": "İndiriliyor: {name} ({pct}%)",
+        "store_download_done": "İndirildi: {path}",
+        "store_no_release_opened": "{name} için doğrudan kurulum dosyası yok; GitHub sayfası açıldı.",
+        "store_open_folder_q": "İndirme tamamlandı:\n{path}\n\nİndirilen klasörü açmak ister misiniz?",
         "lang_label": "Dil:",
         "check_updates": "Güncelleme",
         "about": "Hakkında",
@@ -62,8 +82,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "col_file": "Dosya",
         "col_category": "Tür",
         "col_status": "Durum",
-        "col_before": "Önceki Boyut",
-        "col_after": "Sonraki Boyut",
+        "col_before": "Önceki\nBoyut",
+        "col_after": "Sonraki\nBoyut",
         "col_saved": "Kazanç",
         "col_method": "Yöntem / Açıklama",
         "summary_template": "Toplam: {orig} -> {final} | Kazanç: {saved} ({pct:.1f}%) | Sıkıştırılan: {ok} | Korunan: {kept} | Atlanan: {skip} | Hata: {fail}",
@@ -120,8 +140,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Otomatik Seçim: Genel dosyalar algılandı → 7z LZMA2 Ultra / Zstd aktif.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.2.1 — Detaylı Kullanım Rehberi</h2>
-          <p>UltraPack; video, fotoğraf ve genel dosyaları kaliteden ödün vermeden en küçük boyuta indirir ve isteğe bağlı olarak tek bir <b>.7z</b> arşivine veya kurulum gerektirmeyen kendi kendini açan <b>.exe (SFX)</b> paketine dönüştürür.</p>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraZip v1.4.2 — Detaylı Kullanım Rehberi</h2>
+          <p>UltraZip; video, fotoğraf ve genel dosyaları kaliteden ödün vermeden en küçük boyuta indirir ve isteğe bağlı olarak tek bir <b>.7z</b> arşivine veya kurulum gerektirmeyen kendi kendini açan <b>.exe (SFX)</b> paketine dönüştürür.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">
             <b style="color:#7DD3FC;">İpucu (Maksimum Video Sıkıştırma):</b><br/>
@@ -162,8 +182,28 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "app_subtitle": "Hybrid Maximum Compression & Packaging Utility",
         "tab_compress": "Compress && Pack",
         "tab_extract": "Extract Archive",
+        "tab_store": "App Store",
         "tab_tools": "Tools && Setup",
         "tab_guide": "User Guide",
+        "btn_store_header": "App Store",
+        "adv_options_show": "Advanced Compression Settings ▸",
+        "adv_options_hide": "Advanced Compression Settings ▾",
+        "store_title": "ED App Store — All My Apps",
+        "store_search_ph": "Search app name or description...",
+        "store_filter_all": "All Platforms",
+        "store_refresh": "Refresh",
+        "store_open_github": "GitHub",
+        "store_open_profile": "GitHub Profile",
+        "store_download": "Download",
+        "store_current_badge": "Current App",
+        "store_status_loading": "Refreshing app catalog from GitHub...",
+        "store_status_live": "{count} apps loaded (live from GitHub).",
+        "store_status_cached": "{count} apps shown (built-in catalog).",
+        "store_checking_release": "Checking latest release for {name}...",
+        "store_downloading": "Downloading: {name} ({pct}%)",
+        "store_download_done": "Downloaded: {path}",
+        "store_no_release_opened": "No binary asset for {name}; opened GitHub page.",
+        "store_open_folder_q": "Download complete:\n{path}\n\nOpen the download folder?",
         "lang_label": "Language:",
         "check_updates": "Updates",
         "about": "About",
@@ -217,8 +257,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "col_file": "File",
         "col_category": "Type",
         "col_status": "Status",
-        "col_before": "Before",
-        "col_after": "After",
+        "col_before": "Before\nSize",
+        "col_after": "After\nSize",
         "col_saved": "Saved",
         "col_method": "Method / Notes",
         "summary_template": "Total: {orig} -> {final} | Saved: {saved} ({pct:.1f}%) | Compressed: {ok} | Kept Original: {kept} | Skipped: {skip} | Failed: {fail}",
@@ -275,8 +315,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Auto-Select: General files detected → 7z LZMA2 Ultra / Zstd active.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraPack v1.2.1 — Detailed User Guide</h2>
-          <p>UltraPack shrinks videos, photos, and general files to the smallest possible size without sacrificing quality, and optionally packs everything into a single <b>.7z</b> archive or standalone self-extracting <b>.exe (SFX)</b>.</p>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraZip v1.4.2 — Detailed User Guide</h2>
+          <p>UltraZip shrinks videos, photos, and general files to the smallest possible size without sacrificing quality, and optionally packs everything into a single <b>.7z</b> archive or standalone self-extracting <b>.exe (SFX)</b>.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">
             <b style="color:#7DD3FC;">Tip (Maximum Video Compression):</b><br/>

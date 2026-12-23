@@ -1,10 +1,10 @@
-# PROJE HAFIZASI — UltraPack
-Son güncelleme: 2026-12-22 | Sürüm: v1.2.1 | Branch: main
+# PROJE HAFIZASI — UltraZip (eski adı: UltraPack)
+Son güncelleme: 2026-12-23 | Sürüm: v1.4.2 | Branch: main
 
 ## 1. Amaç
 Yerel Windows bilgisayarda video, fotoğraf ve genel dosyaları kaliteyi koruyarak en küçük boyuta indiren hibrit sıkıştırma ve paketleme uygulaması (GUI + CLI).
 Medyayı modern kodeklerle ön-sıkıştırıp tek `.7z` (LZMA2 Ultra) veya kurulumsuz açılan `.exe` (SFX) paketine dönüştürür.
-Geliştirici: Erol Dizdar (`https://www.eroldizdar.tr`), Lisans: MIT, Repo: `https://github.com/edizdar/UltraPack`.
+Geliştirici: Erol Dizdar (`https://www.eroldizdar.tr`), Lisans: MIT, Repo: `https://github.com/edizdar/UltraZip`.
 
 ## 2. Teknoloji ve Çalıştırma
 - Teknoloji: Python 3.10.6, PySide6, Pillow, PyInstaller 6.22.2
@@ -50,8 +50,8 @@ Geliştirici: Erol Dizdar (`https://www.eroldizdar.tr`), Lisans: MIT, Repo: `htt
 - Tamamlanan: `dist/UltraPack-v1.0.0-win64.exe` (155.153.147 bayt) derlendi.
 - Tamamlanan: `https://github.com/edizdar/UltraPack` public deposu açıldı, `v1.0.0` tag ve GitHub Release (`UltraPack-v1.0.0-win64.exe` ekli) yayınlandı.
 - Tamamlanan: Ekran görüntüleri yerel Windows Qt motoruyla düzeltilip `540c54c` commit'iyle `main` dalına gönderildi.
-- Tamamlanan: `v1.2.1` — pipe deadlock düzeltmesi, Windows `NtSuspendProcess`/`NtResumeProcess` gerçek duraklat/devam, devam edince `status_lbl` anlık güncelleme, `FAILED` dosyaların paket içinde korunması, yanlış uzantılı görsel tespiti, VFR FPS toleransı, çoklu klasör seçimi ve Türkçe `qtbase_tr` pencere çevirisi; 18/18 test geçti.
-- Yarım kalan: `v1.2.1` GitHub push/release yapılmadı (kullanıcı onayı bekleniyor).
+- Tamamlanan: `v1.4.2` — GitHub deposu SEO için `edizdar/UltraZip` olarak yeniden adlandırıldı, `GITHUB_REPO` ve tüm bağlantılar güncellendi, Windows + Linux paketleri hazırlandı.
+- Yarım kalan: Yok.
 
 ## 6. Bilinen Sorunlar ve Yapılacaklar
 - [ ] İsteğe bağlı (kullanıcı şimdilik erteledi): hız iyileştirmeleri — "Orijinal Halleriyle Hızlı Arşivle" (medya yeniden kodlamayı kapat), 7z sıkıştırma seviyesi seçici (`Hızlı` / `Dengeli -mx=5` / `Ultra -mx=9`), fotoğraflarda paralel işleme ve videoda GPU sonrası yavaş CPU tekrarını kapatma seçeneği.

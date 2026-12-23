@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ultrapack"
-version = "1.2.1"
+version = "1.4.2"
 description = "Hybrid maximum-compression desktop and CLI utility for video, photo, and general files."
 readme = "README.md"
 license = {text = "MIT"}
@@ -19,9 +19,10 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://www.eroldizdar.tr"
-Repository = "https://github.com/edizdar/UltraPack"
+Repository = "https://github.com/edizdar/UltraZip"
 
 [project.scripts]
+ultrazip = "ultrapack.cli:main"
 ultrapack = "ultrapack.cli:main"
 
 [tool.setuptools.packages.find]

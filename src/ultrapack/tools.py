@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -18,24 +19,34 @@ CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _suspend_process(proc: subprocess.Popen[str]) -> bool:
-    """Suspend a running Windows process handle via NtSuspendProcess."""
-    if os.name != "nt":
-        return False
-    try:
-        ret = ctypes.windll.ntdll.NtSuspendProcess(int(proc._handle))  # type: ignore[attr-defined]
-        return ret == 0
-    except Exception:
-        return False
+    """Suspend a running process (Windows NtSuspendProcess or POSIX SIGSTOP)."""
+    if os.name == "nt":
+        try:
+            ret = ctypes.windll.ntdll.NtSuspendProcess(int(proc._handle))  # type: ignore[attr-defined]
+            return ret == 0
+        except Exception:
+            return False
+    if os.name == "posix":
+        try:
+            os.kill(proc.pid, signal.SIGSTOP)
+            return True
+        except Exception:
+            return False
+    return False
 
 
 def _resume_process(proc: subprocess.Popen[str]) -> None:
-    """Resume a suspended Windows process handle via NtResumeProcess."""
-    if os.name != "nt":
-        return
-    try:
-        ctypes.windll.ntdll.NtResumeProcess(int(proc._handle))  # type: ignore[attr-defined]
-    except Exception:
-        pass
+    """Resume a suspended process (Windows NtResumeProcess or POSIX SIGCONT)."""
+    if os.name == "nt":
+        try:
+            ctypes.windll.ntdll.NtResumeProcess(int(proc._handle))  # type: ignore[attr-defined]
+        except Exception:
+            pass
+    elif os.name == "posix":
+        try:
+            os.kill(proc.pid, signal.SIGCONT)
+        except Exception:
+            pass
 
 
 def run_silent(
@@ -247,6 +258,19 @@ class ToolManager:
                     for match in winget_pkgs.glob(pattern):
                         if match.is_file():
                             return str(match)
+        else:
+            if exe_name == "7z":
+                found_zz = shutil.which("7zz")
+                if found_zz:
+                    return found_zz
+            elif exe_name == "7z.sfx":
+                for sfx_cand in (
+                    Path("/usr/lib/p7zip/7zCon.sfx"),
+                    Path("/usr/lib/7zip/7zCon.sfx"),
+                    Path("/usr/lib/p7zip/7z.sfx"),
+                ):
+                    if sfx_cand.is_file():
+                        return str(sfx_cand)
         return None
 
     def refresh(self) -> dict[str, ToolInfo]:

@@ -7,7 +7,7 @@ python -m PyInstaller `
   --clean `
   --onefile `
   --windowed `
-  --name UltraPack-v1.2.1-win64 `
+  --name UltraZip-v1.4.2-win64 `
   --icon "$root\assets\icon.ico" `
   --paths "$root\src" `
   --add-data "$root\assets;assets" `
@@ -18,4 +18,4 @@ python -m PyInstaller `
   --specpath "$root" `
   "$root\main.py"
 
-Write-Host "`nBuilt standalone executable: $root\dist\UltraPack-v1.2.1-win64.exe" -ForegroundColor Green
+Write-Host "`nBuilt standalone executable: $root\dist\UltraZip-v1.4.2-win64.exe" -ForegroundColor Green

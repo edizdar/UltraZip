@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -47,6 +49,7 @@ from .constants import (
     ASSETS_DIR,
     AUTHOR,
     BUNDLE_DIR,
+    GITHUB_OWNER,
     RELEASES_PAGE_URL,
     ROOT_DIR,
     VERSION,
@@ -71,49 +74,99 @@ from .models import (
     VideoProfile,
 )
 from .packager import HybridPackager
+from .store import (
+    DEFAULT_STORE_APPS,
+    StoreApp,
+    download_release_file,
+    fetch_latest_release,
+    fetch_store_apps,
+)
 from .tools import ToolManager
 from .updater import UpdateResult, check_for_updates
 
 
 DARK_STYLESHEET = """
 QMainWindow, QWidget {
-    background-color: #0F172A;
+    background-color: #0B1120;
     color: #E2E8F0;
     font-family: 'Segoe UI', sans-serif;
     font-size: 13px;
 }
 QGroupBox {
-    border: 1px solid #334155;
-    border-radius: 8px;
-    margin-top: 12px;
-    padding: 12px;
+    background-color: #111C33;
+    border: 1px solid #24334F;
+    border-radius: 10px;
+    margin-top: 10px;
+    padding: 10px 10px 8px 10px;
     font-weight: 600;
     color: #38BDF8;
 }
 QGroupBox::title {
     subcontrol-origin: margin;
-    left: 10px;
-    padding: 0 6px;
+    left: 14px;
+    padding: 0 8px;
+    background-color: #0B1120;
+    border-radius: 4px;
+}
+QFrame#storeCard {
+    background-color: #111C33;
+    border: 1px solid #24334F;
+    border-radius: 12px;
+}
+QFrame#storeCard:hover {
+    border-color: #38BDF8;
+    background-color: #152340;
+}
+QFrame#advBar {
+    background-color: #111C33;
+    border: 1px solid #24334F;
+    border-radius: 10px;
+}
+QLabel#pillBadge {
+    background-color: #0C4A6E;
+    color: #7DD3FC;
+    border-radius: 8px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QLabel#currentBadge {
+    background-color: #064E3B;
+    color: #6EE7B7;
+    border-radius: 8px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QLabel#versionBadge {
+    background-color: #1E293B;
+    color: #94A3B8;
+    border-radius: 8px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 500;
 }
 QPushButton {
-    background-color: #1E293B;
-    border: 1px solid #334155;
-    border-radius: 6px;
-    padding: 4px 10px;
-    color: #F8FAFC;
+    background-color: #182640;
+    border: 1px solid #2D4063;
+    border-radius: 7px;
+    padding: 5px 11px;
+    color: #F1F5F9;
     font-weight: 500;
 }
 QPushButton:hover {
-    background-color: #334155;
+    background-color: #223557;
     border-color: #38BDF8;
 }
 QPushButton:disabled {
     color: #64748B;
-    background-color: #162032;
+    background-color: #101A2E;
+    border-color: #1E293B;
 }
 QPushButton#primaryBtn {
     background-color: #0284C7;
-    border-color: #0EA5E9;
+    border-color: #38BDF8;
+    color: #FFFFFF;
     font-weight: 600;
 }
 QPushButton#primaryBtn:hover {
@@ -122,39 +175,103 @@ QPushButton#primaryBtn:hover {
 QPushButton#accentBtn {
     background-color: #059669;
     border-color: #10B981;
+    color: #FFFFFF;
     font-weight: 600;
 }
 QPushButton#accentBtn:hover {
     background-color: #047857;
 }
+QPushButton#warnBtn {
+    background-color: #D97706;
+    border-color: #F59E0B;
+    color: #FFFFFF;
+    font-weight: 600;
+}
+QPushButton#warnBtn:hover {
+    background-color: #B45309;
+}
+QPushButton#warnBtn:disabled {
+    color: #64748B;
+    background-color: #101A2E;
+    border-color: #1E293B;
+}
+QPushButton#dangerBtn {
+    background-color: #BE123C;
+    border-color: #F43F5E;
+    color: #FFFFFF;
+    font-weight: 600;
+}
+QPushButton#dangerBtn:hover {
+    background-color: #9F1239;
+}
+QPushButton#dangerBtn:disabled {
+    color: #64748B;
+    background-color: #101A2E;
+    border-color: #1E293B;
+}
+QPushButton#storeBtn {
+    background-color: #4F46E5;
+    border-color: #818CF8;
+    color: #FFFFFF;
+    font-weight: 600;
+}
+QPushButton#storeBtn:hover {
+    background-color: #4338CA;
+}
+QPushButton#toggleBtn {
+    background-color: transparent;
+    border: none;
+    color: #38BDF8;
+    font-weight: 600;
+    padding: 4px 6px;
+    text-align: left;
+}
+QPushButton#toggleBtn:hover {
+    color: #7DD3FC;
+}
 QLineEdit, QComboBox, QListWidget, QTableWidget {
-    background-color: #1E293B;
-    border: 1px solid #334155;
-    border-radius: 6px;
-    padding: 5px 8px;
+    background-color: #0F172A;
+    border: 1px solid #24334F;
+    border-radius: 7px;
+    padding: 4px 8px;
     color: #F1F5F9;
     selection-background-color: #0284C7;
 }
+QLineEdit:focus, QComboBox:focus {
+    border-color: #38BDF8;
+}
+QTableWidget {
+    alternate-background-color: #13203A;
+    gridline-color: #1E2D4A;
+}
 QHeaderView::section {
-    background-color: #1E293B;
+    background-color: #16233D;
     color: #94A3B8;
     border: none;
-    border-bottom: 1px solid #334155;
-    padding: 6px;
+    border-bottom: 1px solid #24334F;
+    padding: 7px 8px;
     font-weight: 600;
 }
 QTabWidget::pane {
-    border: 1px solid #334155;
-    border-radius: 8px;
-    padding: 4px;
+    border: 1px solid #24334F;
+    border-radius: 10px;
+    background-color: #0B1120;
+    padding: 6px;
+    top: -1px;
 }
 QTabBar::tab {
-    background-color: #1E293B;
+    background-color: #111C33;
     color: #94A3B8;
-    padding: 8px 16px;
-    margin-right: 4px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+    border: 1px solid transparent;
+    padding: 7px 14px;
+    margin-right: 5px;
+    border-top-left-radius: 7px;
+    border-top-right-radius: 7px;
+    font-weight: 500;
+}
+QTabBar::tab:hover {
+    color: #E2E8F0;
+    background-color: #182640;
 }
 QTabBar::tab:selected {
     background-color: #0284C7;
@@ -162,15 +279,49 @@ QTabBar::tab:selected {
     font-weight: 600;
 }
 QProgressBar {
-    background-color: #1E293B;
-    border: 1px solid #334155;
+    background-color: #111C33;
+    border: 1px solid #24334F;
     border-radius: 6px;
     text-align: center;
-    height: 20px;
+    color: #F8FAFC;
+    font-weight: 600;
+    height: 18px;
 }
 QProgressBar::chunk {
     background-color: #10B981;
-    border-radius: 5px;
+    border-radius: 6px;
+}
+QScrollBar:vertical {
+    background: #0B1120;
+    width: 12px;
+    border-radius: 6px;
+}
+QScrollBar::handle:vertical {
+    background: #3B527A;
+    border-radius: 6px;
+    min-height: 30px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #38BDF8;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+QScrollBar:horizontal {
+    background: #0B1120;
+    height: 12px;
+    border-radius: 6px;
+}
+QScrollBar::handle:horizontal {
+    background: #3B527A;
+    border-radius: 6px;
+    min-width: 36px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: #38BDF8;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
 }
 """
 
@@ -183,8 +334,8 @@ class DropListWidget(QListWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAcceptDrops(True)
-        self.setMinimumHeight(64)
-        self.setMaximumHeight(105)
+        self.setMinimumHeight(82)
+        self.setMaximumHeight(115)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
@@ -264,11 +415,65 @@ class UpdateWorker(QObject):
         self.done.emit(res, self.manual)
 
 
+class StoreFetchWorker(QObject):
+    done = Signal(list, bool)
+
+    def run(self) -> None:
+        apps, is_live = fetch_store_apps(GITHUB_OWNER)
+        self.done.emit(apps, is_live)
+
+
+class StoreReleaseWorker(QObject):
+    done = Signal(object, dict)
+
+    def __init__(self, app_info: StoreApp) -> None:
+        super().__init__()
+        self.app_info = app_info
+
+    def run(self) -> None:
+        info = fetch_latest_release(self.app_info.repo, GITHUB_OWNER)
+        self.done.emit(self.app_info, info)
+
+
+class StoreDownloadWorker(QObject):
+    progress = Signal(int, int, str)
+    done = Signal(bool, str)
+
+    def __init__(self, url: str, dest: Path, label: str, cancel_event: threading.Event) -> None:
+        super().__init__()
+        self.url = url
+        self.dest = dest
+        self.label = label
+        self.cancel_event = cancel_event
+
+    def run(self) -> None:
+        ok, msg = download_release_file(
+            self.url,
+            self.dest,
+            progress_cb=lambda cur, tot: self.progress.emit(cur, tot, self.label),
+            cancel_event=self.cancel_event,
+        )
+        self.done.emit(ok, msg)
+
+
+def _build_app_icon() -> QIcon:
+    """Build multi-size QIcon from bundled icon.ico and icon.png."""
+    icon = QIcon()
+    ico = ASSETS_DIR / "icon.ico"
+    png = ASSETS_DIR / "icon.png"
+    if ico.is_file():
+        icon.addFile(str(ico))
+    if png.is_file():
+        icon.addFile(str(png))
+    return icon
+
+
 class UltraPackWindow(QMainWindow):
-    """Main responsive UltraPack window."""
+    """Main responsive UltraZip window."""
 
     def __init__(self) -> None:
         super().__init__()
+        self._win_icon_applied: bool = False
         self.tr_mgr = Translator("TR")
         self.tools = ToolManager()
         self.engine = CompressionEngine(self.tools)
@@ -282,6 +487,17 @@ class UltraPackWindow(QMainWindow):
         self._update_worker: Optional[UpdateWorker] = None
         self._extract_thread: Optional[QThread] = None
         self._extract_worker: Optional[ExtractWorker] = None
+        self._store_fetch_thread: Optional[QThread] = None
+        self._store_fetch_worker: Optional[StoreFetchWorker] = None
+        self._store_rel_thread: Optional[QThread] = None
+        self._store_rel_worker: Optional[StoreReleaseWorker] = None
+        self._store_dl_thread: Optional[QThread] = None
+        self._store_dl_worker: Optional[StoreDownloadWorker] = None
+        self._store_dl_cancel = threading.Event()
+        self._store_apps: list[StoreApp] = list(DEFAULT_STORE_APPS)
+        self._store_auto_loaded: bool = False
+        self._store_is_live: bool = False
+        self._adv_expanded: bool = True
         self._last_auto_output: str = ""
         self._custom_output_dir: Optional[Path] = None
         self._last_status_text: str = ""
@@ -299,26 +515,47 @@ class UltraPackWindow(QMainWindow):
         self._start_update_check(manual=False)
 
     def _setup_icon(self) -> None:
-        ico = ASSETS_DIR / "icon.ico"
-        png = ASSETS_DIR / "icon.png"
-        if ico.is_file():
-            self.setWindowIcon(QIcon(str(ico)))
-        elif png.is_file():
-            self.setWindowIcon(QIcon(str(png)))
+        icon = _build_app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if os.name == "nt" and not self._win_icon_applied:
+            self._win_icon_applied = True
+            ico = ASSETS_DIR / "icon.ico"
+            if ico.is_file():
+                try:
+                    user32 = ctypes.windll.user32
+                    hwnd = int(self.winId())
+                    IMAGE_ICON = 1
+                    LR_LOADFROMFILE = 0x0010
+                    LR_DEFAULTSIZE = 0x0040
+                    WM_SETICON = 0x0080
+                    ICON_SMALL = 0
+                    ICON_BIG = 1
+                    hicon_big = user32.LoadImageW(None, str(ico), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+                    hicon_small = user32.LoadImageW(None, str(ico), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+                    if hicon_big:
+                        user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big)
+                    if hicon_small:
+                        user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small)
+                except Exception:
+                    pass
 
     def _build_ui(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
         root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(12, 10, 12, 10)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(10, 6, 10, 6)
+        root_layout.setSpacing(6)
 
         # Header
         header = QHBoxLayout()
         self.logo_label = QLabel()
         png_path = ASSETS_DIR / "icon.png"
         if png_path.is_file():
-            pix = QPixmap(str(png_path)).scaled(38, 38, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            pix = QPixmap(str(png_path)).scaled(30, 30, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             self.logo_label.setPixmap(pix)
         header.addWidget(self.logo_label)
 
@@ -332,6 +569,9 @@ class UltraPackWindow(QMainWindow):
         title_col.addWidget(self.subtitle_lbl)
         header.addLayout(title_col, 1)
 
+        self.btn_store = QPushButton()
+        self.btn_store.setObjectName("storeBtn")
+        self.btn_store.clicked.connect(lambda: self.tabs.setCurrentWidget(self.tab_store))
         self.lang_lbl = QLabel()
         self.lang_combo = QComboBox()
         self.lang_combo.addItems(["TR", "EN"])
@@ -370,6 +610,11 @@ class UltraPackWindow(QMainWindow):
         self.tab_guide = QWidget()
         self._build_guide_tab()
         self.tabs.addTab(self.tab_guide, "")
+
+        # Tab 5: ED App Store (next to User Guide)
+        self.tab_store = QWidget()
+        self._build_store_tab()
+        self.tabs.addTab(self.tab_store, "")
         self.tabs.currentChanged.connect(self._on_tab_changed)
 
         # Footer
@@ -387,26 +632,25 @@ class UltraPackWindow(QMainWindow):
         root_layout.addLayout(footer)
 
     def _build_compress_tab(self) -> None:
-        layout = QVBoxLayout(self.tab_compress)
-        splitter = QSplitter(Qt.Orientation.Vertical)
-        layout.addWidget(splitter, 1)
+        main_row = QHBoxLayout(self.tab_compress)
+        main_row.setContentsMargins(6, 6, 6, 6)
+        main_row.setSpacing(8)
 
-        # Top scrollable controls
-        top_scroll = QScrollArea()
-        top_scroll.setWidgetResizable(True)
-        top_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        top_widget = QWidget()
-        top_layout = QVBoxLayout(top_widget)
-        top_layout.setSpacing(8)
+        # Left column: Inputs + Actions + Progress + Resizable Results Table + Summary
+        left_col = QVBoxLayout()
+        left_col.setSpacing(6)
 
-        # Inputs Group
         self.grp_inputs = QGroupBox()
         inp_layout = QVBoxLayout(self.grp_inputs)
+        inp_layout.setSpacing(5)
         self.input_list = DropListWidget()
+        self.input_list.setMinimumHeight(76)
+        self.input_list.setMaximumHeight(110)
         self.input_list.paths_dropped.connect(self._add_paths)
         inp_layout.addWidget(self.input_list)
 
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(6)
         self.btn_add_folder = QPushButton()
         self.btn_add_folder.setObjectName("primaryBtn")
         self.btn_add_folder.clicked.connect(self._browse_folder)
@@ -423,109 +667,20 @@ class UltraPackWindow(QMainWindow):
         btn_row.addWidget(self.chk_recursive)
         inp_layout.addLayout(btn_row)
 
+        info_row = QHBoxLayout()
         self.selection_summary_lbl = QLabel()
-        self.selection_summary_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
-        inp_layout.addWidget(self.selection_summary_lbl)
+        self.selection_summary_lbl.setStyleSheet("color: #94A3B8; font-size: 11px; background: transparent;")
         self.auto_detect_lbl = QLabel("")
-        self.auto_detect_lbl.setStyleSheet("color: #38BDF8; font-size: 12px; font-weight: 500;")
-        self.auto_detect_lbl.setWordWrap(True)
-        inp_layout.addWidget(self.auto_detect_lbl)
-        top_layout.addWidget(self.grp_inputs)
+        self.auto_detect_lbl.setStyleSheet("color: #38BDF8; font-size: 11px; font-weight: 500; background: transparent;")
+        info_row.addWidget(self.selection_summary_lbl)
+        info_row.addSpacing(8)
+        info_row.addWidget(self.auto_detect_lbl, 1)
+        inp_layout.addLayout(info_row)
+        left_col.addWidget(self.grp_inputs)
 
-        # Mode & Options side-by-side
-        opts_row = QHBoxLayout()
-
-        self.grp_mode = QGroupBox()
-        mode_form = QFormLayout(self.grp_mode)
-        self.mode_combo = QComboBox()
-        self.mode_combo.addItem("", OutputMode.OPTIMIZE.value)
-        self.mode_combo.addItem("", OutputMode.ARCHIVE_7Z.value)
-        self.mode_combo.addItem("", OutputMode.SFX_EXE.value)
-        self.mode_combo.setCurrentIndex(2)
-        self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
-
-        out_row = QHBoxLayout()
-        self.out_edit = QLineEdit()
-        self.btn_out_browse = QPushButton()
-        self.btn_out_browse.clicked.connect(self._browse_output)
-        out_row.addWidget(self.out_edit, 1)
-        out_row.addWidget(self.btn_out_browse)
-
-        self.lbl_output = QLabel()
-        self.lbl_pack_scope = QLabel()
-        self.pack_scope_combo = QComboBox()
-        self.pack_scope_combo.addItem("", "single")
-        self.pack_scope_combo.addItem("", "separate")
-        self.pack_scope_combo.currentIndexChanged.connect(self._on_pack_scope_changed)
-        self.lbl_mode_desc = QLabel()
-        self.lbl_mode_desc.setWordWrap(True)
-        self.lbl_mode_desc.setStyleSheet("color: #94A3B8; font-size: 11px;")
-        mode_form.addRow(self.mode_combo)
-        mode_form.addRow(self.lbl_mode_desc)
-        mode_form.addRow(self.lbl_pack_scope, self.pack_scope_combo)
-        mode_form.addRow(self.lbl_output, out_row)
-        opts_row.addWidget(self.grp_mode, 1)
-
-        self.grp_opts = QGroupBox()
-        opt_form = QFormLayout(self.grp_opts)
-        self.lbl_vcodec = QLabel()
-        self.vcodec_combo = QComboBox()
-        self.vcodec_combo.addItem("AV1 (NVENC / SVT-AV1)", VideoCodec.AV1.value)
-        self.vcodec_combo.addItem("HEVC (x265 / NVENC)", VideoCodec.HEVC.value)
-        self.vcodec_combo.setCurrentIndex(1)
-        self.vcodec_combo.currentIndexChanged.connect(self._update_option_descriptions)
-        self.lbl_vcodec_desc = QLabel()
-        self.lbl_vcodec_desc.setWordWrap(True)
-        self.lbl_vcodec_desc.setStyleSheet("color: #94A3B8; font-size: 11px;")
-
-        self.lbl_vprof = QLabel()
-        self.vprof_combo = QComboBox()
-        self.vprof_combo.addItem("", VideoProfile.VISUALLY_LOSSLESS.value)
-        self.vprof_combo.addItem("", VideoProfile.AGGRESSIVE.value)
-        self.vprof_combo.currentIndexChanged.connect(self._update_option_descriptions)
-        self.lbl_vprof_desc = QLabel()
-        self.lbl_vprof_desc.setWordWrap(True)
-        self.lbl_vprof_desc.setStyleSheet("color: #94A3B8; font-size: 11px;")
-
-        self.lbl_imgfmt = QLabel()
-        self.imgfmt_combo = QComboBox()
-        self.imgfmt_combo.addItem("Auto (JXL / AVIF / WebP)", ImageFormat.AUTO.value)
-        self.imgfmt_combo.addItem("JPEG XL (.jxl)", ImageFormat.JXL.value)
-        self.imgfmt_combo.addItem("AVIF (.avif)", ImageFormat.AVIF.value)
-        self.imgfmt_combo.addItem("WebP (.webp)", ImageFormat.WEBP.value)
-        self.imgfmt_combo.addItem("Keep Original", ImageFormat.KEEP.value)
-        self.imgfmt_combo.currentIndexChanged.connect(self._update_option_descriptions)
-        self.lbl_imgfmt_desc = QLabel()
-        self.lbl_imgfmt_desc.setWordWrap(True)
-        self.lbl_imgfmt_desc.setStyleSheet("color: #94A3B8; font-size: 11px;")
-
-        self.chk_modern = QCheckBox()
-        self.chk_modern.setChecked(True)
-        self.chk_gpu = QCheckBox()
-        self.chk_gpu.setChecked(True)
-        self.chk_audio = QCheckBox()
-
-        opt_form.addRow(self.lbl_vcodec, self.vcodec_combo)
-        opt_form.addRow("", self.lbl_vcodec_desc)
-        opt_form.addRow(self.lbl_vprof, self.vprof_combo)
-        opt_form.addRow("", self.lbl_vprof_desc)
-        opt_form.addRow(self.lbl_imgfmt, self.imgfmt_combo)
-        opt_form.addRow("", self.lbl_imgfmt_desc)
-        opt_form.addRow(self.chk_modern)
-        opt_form.addRow(self.chk_gpu)
-        opt_form.addRow(self.chk_audio)
-        opts_row.addWidget(self.grp_opts, 1)
-
-        top_layout.addLayout(opts_row)
-        top_scroll.setWidget(top_widget)
-        splitter.addWidget(top_scroll)
-
-        # Bottom results & actions
-        bot_widget = QWidget()
-        bot_layout = QVBoxLayout(bot_widget)
-        bot_layout.setSpacing(6)
-
+        # Actions bar
         act_row = QHBoxLayout()
+        act_row.setSpacing(6)
         self.btn_dry_run = QPushButton()
         self.btn_dry_run.setObjectName("primaryBtn")
         self.btn_dry_run.clicked.connect(lambda: self._start_job(dry_run=True))
@@ -535,10 +690,12 @@ class UltraPackWindow(QMainWindow):
         self.btn_start.clicked.connect(lambda: self._start_job(dry_run=False))
 
         self.btn_pause = QPushButton()
+        self.btn_pause.setObjectName("warnBtn")
         self.btn_pause.setEnabled(False)
         self.btn_pause.clicked.connect(self._toggle_pause)
 
         self.btn_cancel = QPushButton()
+        self.btn_cancel.setObjectName("dangerBtn")
         self.btn_cancel.setEnabled(False)
         self.btn_cancel.clicked.connect(self._cancel_job)
 
@@ -557,28 +714,140 @@ class UltraPackWindow(QMainWindow):
         act_row.addStretch(1)
         act_row.addWidget(self.btn_export_json)
         act_row.addWidget(self.btn_export_csv)
-        bot_layout.addLayout(act_row)
+        left_col.addLayout(act_row)
 
         prog_row = QHBoxLayout()
         self.progress_bar = QProgressBar()
         self.status_lbl = QLabel()
         prog_row.addWidget(self.progress_bar, 2)
         prog_row.addWidget(self.status_lbl, 1)
-        bot_layout.addLayout(prog_row)
+        left_col.addLayout(prog_row)
 
         self.results_table = QTableWidget(0, 7)
-        self.results_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.results_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
-        bot_layout.addWidget(self.results_table, 1)
+        self.results_table.setAlternatingRowColors(True)
+        self.results_table.setMinimumHeight(140)
+        self.results_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.results_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.results_table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        res_header = self.results_table.horizontalHeader()
+        res_header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        res_header.setStretchLastSection(False)
+        res_header.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+        res_header.setMinimumHeight(38)
+        for col_idx, col_w in ((0, 150), (1, 58), (2, 88), (3, 74), (4, 74), (5, 98), (6, 210)):
+            self.results_table.setColumnWidth(col_idx, col_w)
+        left_col.addWidget(self.results_table, 1)
 
         self.summary_lbl = QLabel()
-        self.summary_lbl.setStyleSheet("font-weight: 600; color: #34D399; padding: 4px;")
-        bot_layout.addWidget(self.summary_lbl)
+        self.summary_lbl.setWordWrap(True)
+        self.summary_lbl.setStyleSheet("font-weight: 600; color: #34D399; padding: 2px;")
+        left_col.addWidget(self.summary_lbl)
 
-        splitter.addWidget(bot_widget)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([380, 320])
+        main_row.addLayout(left_col, 13)
+
+        # Right column: Output Mode + Compression Settings underneath
+        right_col = QVBoxLayout()
+        right_col.setSpacing(6)
+
+        self.grp_mode = QGroupBox()
+        mode_form = QFormLayout(self.grp_mode)
+        mode_form.setVerticalSpacing(5)
+        mode_form.setHorizontalSpacing(8)
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItem("", OutputMode.OPTIMIZE.value)
+        self.mode_combo.addItem("", OutputMode.ARCHIVE_7Z.value)
+        self.mode_combo.addItem("", OutputMode.SFX_EXE.value)
+        self.mode_combo.setCurrentIndex(2 if os.name == "nt" else 1)
+        self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+
+        out_row = QHBoxLayout()
+        out_row.setSpacing(6)
+        self.out_edit = QLineEdit()
+        self.btn_out_browse = QPushButton()
+        self.btn_out_browse.clicked.connect(self._browse_output)
+        out_row.addWidget(self.out_edit, 1)
+        out_row.addWidget(self.btn_out_browse)
+
+        self.lbl_output = QLabel()
+        self.lbl_pack_scope = QLabel()
+        self.pack_scope_combo = QComboBox()
+        self.pack_scope_combo.addItem("", "single")
+        self.pack_scope_combo.addItem("", "separate")
+        self.pack_scope_combo.setCurrentIndex(1)
+        self.pack_scope_combo.currentIndexChanged.connect(self._on_pack_scope_changed)
+        self.lbl_mode_desc = QLabel()
+        self.lbl_mode_desc.setWordWrap(True)
+        self.lbl_mode_desc.setStyleSheet("color: #94A3B8; font-size: 11px; background: transparent;")
+        mode_form.addRow(self.mode_combo)
+        mode_form.addRow(self.lbl_mode_desc)
+        mode_form.addRow(self.lbl_pack_scope, self.pack_scope_combo)
+        mode_form.addRow(self.lbl_output, out_row)
+        right_col.addWidget(self.grp_mode)
+
+        # Collapsible Compression Settings bar directly under Output Mode
+        adv_bar = QFrame()
+        adv_bar.setObjectName("advBar")
+        adv_bar_layout = QHBoxLayout(adv_bar)
+        adv_bar_layout.setContentsMargins(8, 4, 10, 4)
+        self.btn_toggle_adv = QPushButton()
+        self.btn_toggle_adv.setObjectName("toggleBtn")
+        self.btn_toggle_adv.clicked.connect(self._toggle_advanced_options)
+        self.adv_summary_lbl = QLabel()
+        self.adv_summary_lbl.setStyleSheet("color: #94A3B8; font-size: 11px; background: transparent;")
+        adv_bar_layout.addWidget(self.btn_toggle_adv)
+        adv_bar_layout.addStretch(1)
+        adv_bar_layout.addWidget(self.adv_summary_lbl)
+        right_col.addWidget(adv_bar)
+
+        # Compression Settings form under Output Mode (visible by default)
+        self.grp_opts = QGroupBox()
+        opt_form = QFormLayout(self.grp_opts)
+        opt_form.setVerticalSpacing(6)
+        opt_form.setHorizontalSpacing(8)
+        self.lbl_vcodec = QLabel()
+        self.vcodec_combo = QComboBox()
+        self.vcodec_combo.addItem("AV1 (NVENC / SVT-AV1)", VideoCodec.AV1.value)
+        self.vcodec_combo.addItem("HEVC (x265 / NVENC)", VideoCodec.HEVC.value)
+        self.vcodec_combo.setCurrentIndex(1)
+        self.vcodec_combo.currentIndexChanged.connect(self._update_option_descriptions)
+        self.lbl_vcodec_desc = QLabel()
+
+        self.lbl_vprof = QLabel()
+        self.vprof_combo = QComboBox()
+        self.vprof_combo.addItem("", VideoProfile.VISUALLY_LOSSLESS.value)
+        self.vprof_combo.addItem("", VideoProfile.AGGRESSIVE.value)
+        self.vprof_combo.setCurrentIndex(1)
+        self.vprof_combo.currentIndexChanged.connect(self._update_option_descriptions)
+        self.lbl_vprof_desc = QLabel()
+
+        self.lbl_imgfmt = QLabel()
+        self.imgfmt_combo = QComboBox()
+        self.imgfmt_combo.addItem("Auto (JXL / AVIF / WebP)", ImageFormat.AUTO.value)
+        self.imgfmt_combo.addItem("JPEG XL (.jxl)", ImageFormat.JXL.value)
+        self.imgfmt_combo.addItem("AVIF (.avif)", ImageFormat.AVIF.value)
+        self.imgfmt_combo.addItem("WebP (.webp)", ImageFormat.WEBP.value)
+        self.imgfmt_combo.addItem("Keep Original", ImageFormat.KEEP.value)
+        self.imgfmt_combo.currentIndexChanged.connect(self._update_option_descriptions)
+        self.lbl_imgfmt_desc = QLabel()
+
+        self.chk_modern = QCheckBox()
+        self.chk_modern.setChecked(True)
+        self.chk_gpu = QCheckBox()
+        self.chk_gpu.setChecked(True)
+        self.chk_gpu.stateChanged.connect(lambda _s: self._update_adv_summary())
+        self.chk_audio = QCheckBox()
+
+        opt_form.addRow(self.lbl_vcodec, self.vcodec_combo)
+        opt_form.addRow(self.lbl_vprof, self.vprof_combo)
+        opt_form.addRow(self.lbl_imgfmt, self.imgfmt_combo)
+        opt_form.addRow(self.chk_modern)
+        opt_form.addRow(self.chk_gpu)
+        opt_form.addRow(self.chk_audio)
+        self.grp_opts.setVisible(self._adv_expanded)
+        right_col.addWidget(self.grp_opts)
+        right_col.addStretch(1)
+
+        main_row.addLayout(right_col, 9)
 
     def _build_extract_tab(self) -> None:
         layout = QVBoxLayout(self.tab_extract)
@@ -613,6 +882,62 @@ class UltraPackWindow(QMainWindow):
         layout.addWidget(self.grp_extract)
         layout.addStretch(1)
 
+    def _build_store_tab(self) -> None:
+        layout = QVBoxLayout(self.tab_store)
+        layout.setSpacing(10)
+
+        top = QHBoxLayout()
+        self.store_title_lbl = QLabel()
+        self.store_title_lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #F8FAFC;")
+        self.btn_store_refresh = QPushButton()
+        self.btn_store_refresh.setObjectName("primaryBtn")
+        self.btn_store_refresh.clicked.connect(self._refresh_store_catalog)
+        self.btn_store_profile = QPushButton()
+        self.btn_store_profile.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(f"https://github.com/{GITHUB_OWNER}?tab=repositories"))
+        )
+        top.addWidget(self.store_title_lbl, 1)
+        top.addWidget(self.btn_store_refresh)
+        top.addWidget(self.btn_store_profile)
+        layout.addLayout(top)
+
+        filter_row = QHBoxLayout()
+        self.store_search_edit = QLineEdit()
+        self.store_search_edit.setClearButtonEnabled(True)
+        self.store_search_edit.textChanged.connect(lambda _t: self._render_store_cards())
+        self.store_platform_combo = QComboBox()
+        self.store_platform_combo.addItem("", "all")
+        self.store_platform_combo.addItem("Windows", "Windows")
+        self.store_platform_combo.addItem("Android / TV", "Android")
+        self.store_platform_combo.addItem("Chrome", "Chrome")
+        self.store_platform_combo.addItem("Linux", "Linux")
+        self.store_platform_combo.currentIndexChanged.connect(lambda _i: self._render_store_cards())
+        filter_row.addWidget(self.store_search_edit, 1)
+        filter_row.addWidget(self.store_platform_combo)
+        layout.addLayout(filter_row)
+
+        self.store_scroll = QScrollArea()
+        self.store_scroll.setWidgetResizable(True)
+        self.store_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.store_grid_host = QWidget()
+        self.store_grid = QGridLayout(self.store_grid_host)
+        self.store_grid.setSpacing(12)
+        self.store_grid.setContentsMargins(2, 4, 8, 8)
+        self.store_grid.setColumnStretch(0, 1)
+        self.store_grid.setColumnStretch(1, 1)
+        self.store_scroll.setWidget(self.store_grid_host)
+        layout.addWidget(self.store_scroll, 1)
+
+        dl_row = QHBoxLayout()
+        self.store_status_lbl = QLabel("")
+        self.store_status_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        self.store_dl_bar = QProgressBar()
+        self.store_dl_bar.setVisible(False)
+        self.store_dl_bar.setMaximumWidth(260)
+        dl_row.addWidget(self.store_status_lbl, 1)
+        dl_row.addWidget(self.store_dl_bar)
+        layout.addLayout(dl_row)
+
     def _build_tools_tab(self) -> None:
         layout = QVBoxLayout(self.tab_tools)
         top = QHBoxLayout()
@@ -632,8 +957,12 @@ class UltraPackWindow(QMainWindow):
         layout.addLayout(top)
 
         self.tools_table = QTableWidget(0, 4)
-        self.tools_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.tools_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.tools_table.setAlternatingRowColors(True)
+        tools_hdr = self.tools_table.horizontalHeader()
+        tools_hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        tools_hdr.setStretchLastSection(True)
+        for col_idx, col_w in ((0, 120), (1, 100), (2, 260)):
+            self.tools_table.setColumnWidth(col_idx, col_w)
         layout.addWidget(self.tools_table, 1)
 
     def _build_guide_tab(self) -> None:
@@ -649,6 +978,7 @@ class UltraPackWindow(QMainWindow):
         t = self.tr_mgr.t
         self.setWindowTitle(f"{APP_NAME} v{VERSION}")
         self.subtitle_lbl.setText(t("app_subtitle"))
+        self.btn_store.setText(t("btn_store_header"))
         self.lang_lbl.setText(t("lang_label"))
         self.btn_updates.setText(t("check_updates"))
         self.btn_about.setText(t("about"))
@@ -657,7 +987,21 @@ class UltraPackWindow(QMainWindow):
         self.tabs.setTabText(1, t("tab_extract"))
         self.tabs.setTabText(2, t("tab_tools"))
         self.tabs.setTabText(3, t("tab_guide"))
+        self.tabs.setTabText(4, t("tab_store"))
         self.guide_browser.setHtml(t("guide_html"))
+        self.btn_toggle_adv.setText(t("adv_options_hide") if self._adv_expanded else t("adv_options_show"))
+        self._update_adv_summary()
+
+        self.store_title_lbl.setText(t("store_title"))
+        self.btn_store_refresh.setText(t("store_refresh"))
+        self.btn_store_profile.setText(t("store_open_profile"))
+        self.store_search_edit.setPlaceholderText(t("store_search_ph"))
+        self.store_platform_combo.setItemText(0, t("store_filter_all"))
+        if self._store_apps:
+            self.store_status_lbl.setText(
+                t("store_status_live" if self._store_is_live else "store_status_cached", count=len(self._store_apps))
+            )
+        self._render_store_cards()
 
         self.grp_inputs.setTitle(t("inputs_title"))
         self.btn_add_files.setText(t("add_files"))
@@ -729,6 +1073,180 @@ class UltraPackWindow(QMainWindow):
     def _on_tab_changed(self, index: int) -> None:
         if index == 2:
             self._refresh_tools_table()
+        elif index == 4 and not self._store_auto_loaded:
+            self._store_auto_loaded = True
+            self._refresh_store_catalog()
+
+    def _toggle_advanced_options(self) -> None:
+        self._adv_expanded = not self._adv_expanded
+        self.grp_opts.setVisible(self._adv_expanded)
+        t = self.tr_mgr.t
+        self.btn_toggle_adv.setText(t("adv_options_hide") if self._adv_expanded else t("adv_options_show"))
+
+    def _update_adv_summary(self) -> None:
+        vcodec = (self.vcodec_combo.currentData() or "hevc").upper()
+        imgfmt = (self.imgfmt_combo.currentData() or "auto").upper()
+        gpu = "GPU" if self.chk_gpu.isChecked() else "CPU"
+        self.adv_summary_lbl.setText(f"{vcodec} ({gpu})  •  {imgfmt}")
+
+    def _render_store_cards(self) -> None:
+        t = self.tr_mgr.t
+        while self.store_grid.count():
+            item = self.store_grid.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+        query = self.store_search_edit.text().strip().lower()
+        plat_filter = str(self.store_platform_combo.currentData() or "all")
+        filtered: list[StoreApp] = []
+        for app_info in self._store_apps:
+            if plat_filter != "all" and plat_filter.lower() not in app_info.platform.lower():
+                continue
+            if query and query not in f"{app_info.name} {app_info.repo} {app_info.description}".lower():
+                continue
+            filtered.append(app_info)
+
+        for idx, app_info in enumerate(filtered):
+            card = QFrame()
+            card.setObjectName("storeCard")
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(14, 12, 14, 12)
+            cl.setSpacing(6)
+
+            hdr = QHBoxLayout()
+            name_lbl = QLabel(app_info.name)
+            name_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #F8FAFC; background: transparent;")
+            hdr.addWidget(name_lbl, 1)
+
+            if app_info.version:
+                ver_lbl = QLabel(app_info.version)
+                ver_lbl.setObjectName("versionBadge")
+                hdr.addWidget(ver_lbl)
+
+            plat_lbl = QLabel(app_info.platform)
+            plat_lbl.setObjectName("pillBadge")
+            hdr.addWidget(plat_lbl)
+            cl.addLayout(hdr)
+
+            desc_lbl = QLabel(app_info.description or app_info.repo)
+            desc_lbl.setWordWrap(True)
+            desc_lbl.setStyleSheet("color: #94A3B8; font-size: 12px; background: transparent;")
+            cl.addWidget(desc_lbl, 1)
+
+            btn_row = QHBoxLayout()
+            if app_info.is_current_app:
+                cur_badge = QLabel(t("store_current_badge"))
+                cur_badge.setObjectName("currentBadge")
+                btn_row.addWidget(cur_badge)
+            btn_row.addStretch(1)
+
+            btn_gh = QPushButton(t("store_open_github"))
+            btn_gh.clicked.connect(lambda _c=False, url=app_info.repo_url: QDesktopServices.openUrl(QUrl(url)))
+            btn_row.addWidget(btn_gh)
+
+            if not app_info.is_current_app:
+                btn_dl = QPushButton(t("store_download"))
+                btn_dl.setObjectName("accentBtn")
+                btn_dl.clicked.connect(lambda _c=False, a=app_info: self._start_store_download(a))
+                btn_row.addWidget(btn_dl)
+            cl.addLayout(btn_row)
+
+            self.store_grid.addWidget(card, idx // 2, idx % 2)
+
+        spacer_row = (len(filtered) + 1) // 2
+        self.store_grid.setRowStretch(spacer_row, 1)
+
+    def _refresh_store_catalog(self) -> None:
+        if self._store_fetch_thread and self._store_fetch_thread.isRunning():
+            return
+        self.btn_store_refresh.setEnabled(False)
+        self.store_status_lbl.setText(self.tr_mgr.t("store_status_loading"))
+        self._store_fetch_thread = QThread()
+        self._store_fetch_worker = StoreFetchWorker()
+        self._store_fetch_worker.moveToThread(self._store_fetch_thread)
+        self._store_fetch_thread.started.connect(self._store_fetch_worker.run)
+        self._store_fetch_worker.done.connect(self._on_store_catalog_loaded)
+        self._store_fetch_worker.done.connect(self._store_fetch_thread.quit)
+        self._store_fetch_thread.start()
+
+    def _on_store_catalog_loaded(self, apps: list[StoreApp], is_live: bool) -> None:
+        self.btn_store_refresh.setEnabled(True)
+        self._store_apps = apps
+        self._store_is_live = is_live
+        t = self.tr_mgr.t
+        self.store_status_lbl.setText(
+            t("store_status_live" if is_live else "store_status_cached", count=len(apps))
+        )
+        self._render_store_cards()
+
+    def _start_store_download(self, app_info: StoreApp) -> None:
+        if (self._store_rel_thread and self._store_rel_thread.isRunning()) or (
+            self._store_dl_thread and self._store_dl_thread.isRunning()
+        ):
+            return
+        self.store_status_lbl.setText(self.tr_mgr.t("store_checking_release", name=app_info.name))
+        self._store_rel_thread = QThread()
+        self._store_rel_worker = StoreReleaseWorker(app_info)
+        self._store_rel_worker.moveToThread(self._store_rel_thread)
+        self._store_rel_thread.started.connect(self._store_rel_worker.run)
+        self._store_rel_worker.done.connect(self._on_store_release_checked)
+        self._store_rel_worker.done.connect(self._store_rel_thread.quit)
+        self._store_rel_thread.start()
+
+    def _on_store_release_checked(self, app_info: StoreApp, info: dict) -> None:
+        t = self.tr_mgr.t
+        if not info.get("found") or not info.get("download_url"):
+            target_url = str(info.get("release_url") or app_info.release_url or app_info.repo_url)
+            QDesktopServices.openUrl(QUrl(target_url))
+            self.store_status_lbl.setText(t("store_no_release_opened", name=app_info.name))
+            return
+
+        asset_name = str(info["asset_name"])
+        default_dir = Path.home() / "Downloads"
+        default_path = str(default_dir / asset_name)
+        save_path, _ = QFileDialog.getSaveFileName(self, t("store_download"), default_path)
+        if not save_path:
+            self.store_status_lbl.setText("")
+            return
+
+        self._store_dl_cancel.clear()
+        self.store_dl_bar.setValue(0)
+        self.store_dl_bar.setVisible(True)
+        self.store_status_lbl.setText(t("store_downloading", name=asset_name, pct=0))
+
+        self._store_dl_thread = QThread()
+        self._store_dl_worker = StoreDownloadWorker(
+            str(info["download_url"]), Path(save_path), asset_name, self._store_dl_cancel
+        )
+        self._store_dl_worker.moveToThread(self._store_dl_thread)
+        self._store_dl_thread.started.connect(self._store_dl_worker.run)
+        self._store_dl_worker.progress.connect(self._on_store_download_progress)
+        self._store_dl_worker.done.connect(self._on_store_download_done)
+        self._store_dl_worker.done.connect(self._store_dl_thread.quit)
+        self._store_dl_thread.start()
+
+    def _on_store_download_progress(self, cur: int, tot: int, label: str) -> None:
+        pct = int(cur / tot * 100) if tot > 0 else 0
+        self.store_dl_bar.setValue(pct)
+        self.store_status_lbl.setText(self.tr_mgr.t("store_downloading", name=label, pct=pct))
+
+    def _on_store_download_done(self, ok: bool, msg: str) -> None:
+        t = self.tr_mgr.t
+        self.store_dl_bar.setVisible(False)
+        if ok:
+            self.store_status_lbl.setText(t("store_download_done", path=msg))
+            ans = QMessageBox.question(
+                self,
+                APP_NAME,
+                t("store_open_folder_q", path=msg),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if ans == QMessageBox.StandardButton.Yes:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(msg).parent)))
+        else:
+            self.store_status_lbl.setText(msg)
+            QMessageBox.warning(self, APP_NAME, msg)
 
     def _install_qt_translator(self, lang: str) -> None:
         app = QApplication.instance()
@@ -849,12 +1367,14 @@ class UltraPackWindow(QMainWindow):
         self.lbl_mode_desc.setText(t(mode_map.get(mode, "desc_mode_sfx")))
 
         vcodec = self.vcodec_combo.currentData()
-        self.lbl_vcodec_desc.setText(t("desc_vcodec_hevc" if vcodec == VideoCodec.HEVC.value else "desc_vcodec_av1"))
+        vcodec_desc = t("desc_vcodec_hevc" if vcodec == VideoCodec.HEVC.value else "desc_vcodec_av1")
+        self.lbl_vcodec_desc.setText(vcodec_desc)
+        self.vcodec_combo.setToolTip(vcodec_desc)
 
         vprof = self.vprof_combo.currentData()
-        self.lbl_vprof_desc.setText(
-            t("desc_vprof_lossless" if vprof == VideoProfile.VISUALLY_LOSSLESS.value else "desc_vprof_aggr")
-        )
+        vprof_desc = t("desc_vprof_lossless" if vprof == VideoProfile.VISUALLY_LOSSLESS.value else "desc_vprof_aggr")
+        self.lbl_vprof_desc.setText(vprof_desc)
+        self.vprof_combo.setToolTip(vprof_desc)
 
         imgfmt = self.imgfmt_combo.currentData()
         img_map = {
@@ -864,7 +1384,10 @@ class UltraPackWindow(QMainWindow):
             ImageFormat.WEBP.value: "desc_img_webp",
             ImageFormat.KEEP.value: "desc_img_keep",
         }
-        self.lbl_imgfmt_desc.setText(t(img_map.get(imgfmt, "desc_img_auto")))
+        imgfmt_desc = t(img_map.get(imgfmt, "desc_img_auto"))
+        self.lbl_imgfmt_desc.setText(imgfmt_desc)
+        self.imgfmt_combo.setToolTip(imgfmt_desc)
+        self._update_adv_summary()
 
     def _update_auto_detect_label(self) -> None:
         t = self.tr_mgr.t
@@ -1317,15 +1840,18 @@ class UltraPackWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         self.pause_event.clear()
         self.cancel_event.set()
-        if self._update_thread and self._update_thread.isRunning():
-            self._update_thread.quit()
-            self._update_thread.wait(2000)
-        if self._extract_thread and self._extract_thread.isRunning():
-            self._extract_thread.quit()
-            self._extract_thread.wait(2000)
-        if self._worker_thread and self._worker_thread.isRunning():
-            self._worker_thread.quit()
-            self._worker_thread.wait(3000)
+        self._store_dl_cancel.set()
+        for thr in (
+            self._update_thread,
+            self._extract_thread,
+            self._store_fetch_thread,
+            self._store_rel_thread,
+            self._store_dl_thread,
+            self._worker_thread,
+        ):
+            if thr and thr.isRunning():
+                thr.quit()
+                thr.wait(2500)
         super().closeEvent(event)
 
 
@@ -1336,6 +1862,9 @@ def launch_gui() -> int:
         except Exception:
             pass
     app = QApplication.instance() or QApplication(sys.argv)
+    icon = _build_app_icon()
+    if not icon.isNull():
+        app.setWindowIcon(icon)
     win = UltraPackWindow()
     win.show()
     return app.exec()

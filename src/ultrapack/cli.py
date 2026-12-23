@@ -24,7 +24,7 @@ from .tools import ToolManager
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="ultrapack",
+        prog="ultrazip",
         description=f"{APP_NAME} v{VERSION} - Hybrid Maximum Compression & Packaging Tool ({AUTHOR} | {WEBSITE})",
     )
     parser.add_argument("paths", nargs="*", help="Input file(s) or folder(s)")
