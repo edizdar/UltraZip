@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-echo "=== UltraZip v1.4.2 Linux Installer ==="
+echo "=== UltraZip v1.4.3 Linux Installer ==="
 
 if command -v apt-get >/dev/null 2>&1; then
     echo "Detected apt-get; installing system packages..."
@@ -40,5 +40,5 @@ Categories=Utility;Archiving;Compression;
 EOF
 
 echo ""
-echo "UltraZip v1.4.2 installed!"
+echo "UltraZip v1.4.3 installed!"
 echo "Launch from your application menu or run: ultrazip (or $APP_DIR/ultrazip.sh)"

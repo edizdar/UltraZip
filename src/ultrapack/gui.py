@@ -67,6 +67,7 @@ from .i18n import Translator, format_bytes
 from .models import (
     BatchReport,
     CompressionConfig,
+    FileResult,
     FileStatus,
     ImageFormat,
     OutputMode,
@@ -379,13 +380,33 @@ class CompressionWorker(QObject):
         self.pause_event = pause_event
 
     def run(self) -> None:
-        report = self.engine.run(
-            self.inputs,
-            self.cfg,
-            progress_cb=lambda idx, total, name: self.progress.emit(idx, total, name),
-            cancel_event=self.cancel_event,
-            pause_event=self.pause_event,
-        )
+        try:
+            report = self.engine.run(
+                self.inputs,
+                self.cfg,
+                progress_cb=lambda idx, total, name: self.progress.emit(idx, total, name),
+                cancel_event=self.cancel_event,
+                pause_event=self.pause_event,
+            )
+        except Exception as exc:
+            report = BatchReport(
+                mode=self.cfg.mode,
+                dry_run=self.cfg.dry_run,
+                started_at="",
+                finished_at="",
+                results=[
+                    FileResult(
+                        source=self.cfg.output_path or Path("."),
+                        output=None,
+                        category="package",
+                        status=FileStatus.FAILED,
+                        original_size=0,
+                        final_size=0,
+                        method="worker",
+                        message=str(exc),
+                    )
+                ],
+            )
         self.finished.emit(report)
 
 
@@ -830,6 +851,11 @@ class UltraPackWindow(QMainWindow):
         self.imgfmt_combo.currentIndexChanged.connect(self._update_option_descriptions)
         self.lbl_imgfmt_desc = QLabel()
 
+        self.lbl_large_sfx = QLabel()
+        self.large_sfx_combo = QComboBox()
+        self.large_sfx_combo.addItem("", "auto_7z")
+        self.large_sfx_combo.addItem("", "split_sfx")
+
         self.chk_modern = QCheckBox()
         self.chk_modern.setChecked(True)
         self.chk_gpu = QCheckBox()
@@ -840,6 +866,7 @@ class UltraPackWindow(QMainWindow):
         opt_form.addRow(self.lbl_vcodec, self.vcodec_combo)
         opt_form.addRow(self.lbl_vprof, self.vprof_combo)
         opt_form.addRow(self.lbl_imgfmt, self.imgfmt_combo)
+        opt_form.addRow(self.lbl_large_sfx, self.large_sfx_combo)
         opt_form.addRow(self.chk_modern)
         opt_form.addRow(self.chk_gpu)
         opt_form.addRow(self.chk_audio)
@@ -1027,6 +1054,9 @@ class UltraPackWindow(QMainWindow):
         self.vprof_combo.setItemText(1, t("profile_aggressive"))
         self.lbl_imgfmt.setText(t("image_format"))
         self.imgfmt_combo.setItemText(4, t("img_keep_original"))
+        self.lbl_large_sfx.setText(t("large_sfx_label"))
+        self.large_sfx_combo.setItemText(0, t("large_sfx_auto_7z"))
+        self.large_sfx_combo.setItemText(1, t("large_sfx_split"))
         self.chk_modern.setText(t("convert_modern"))
         self.chk_gpu.setText(t("use_gpu"))
         self.chk_audio.setText(t("reencode_audio"))
@@ -1577,6 +1607,7 @@ class UltraPackWindow(QMainWindow):
             image_format=ImageFormat(self.imgfmt_combo.currentData()),
             in_place=(out_path is None and mode == OutputMode.OPTIMIZE),
             separate_packages=self._is_separate_packages(),
+            large_sfx_mode=str(self.large_sfx_combo.currentData() or "auto_7z"),
         )
 
         self.cancel_event.clear()

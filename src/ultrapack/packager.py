@@ -16,6 +16,9 @@ from .tools import ToolManager, run_silent
 from .verifier import verify_archive
 
 
+SFX_MAX_BYTES = 3_900 * 1024 * 1024  # ~3.81 GiB safety margin below Windows 4 GB PE limit
+
+
 class HybridPackager:
     """Packs a staged directory tree into a .7z LZMA2 Ultra archive, SFX .exe, or ZIP LZMA fallback."""
 
@@ -29,6 +32,7 @@ class HybridPackager:
         sfx: bool = False,
         cancel_event: Optional[threading.Event] = None,
         pause_event: Optional[threading.Event] = None,
+        large_sfx_mode: str = "auto_7z",
     ) -> tuple[bool, str, Path]:
         """Create .7z or SFX .exe from staging_dir. Returns (ok, message, final_path)."""
         output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -36,8 +40,58 @@ class HybridPackager:
         sfx_mod = self.tools.get("7z.sfx")
 
         if seven_z.found and seven_z.path:
-            if sfx and not (sfx_mod.found and sfx_mod.path):
-                return False, "7z.sfx not found; install 7-Zip to create SFX .exe", output_file
+            auto_downgraded = False
+            split_sfx = False
+            if sfx:
+                if not (sfx_mod.found and sfx_mod.path):
+                    return False, "7z.sfx not found; install 7-Zip to create SFX .exe", output_file
+                staged_bytes = sum(f.stat().st_size for f in staging_dir.rglob("*") if f.is_file())
+                if staged_bytes > SFX_MAX_BYTES:
+                    if large_sfx_mode == "split_sfx":
+                        split_sfx = True
+                    else:
+                        sfx = False
+                        auto_downgraded = True
+                        cand = output_file.with_suffix(".7z")
+                        idx = 2
+                        while cand.exists():
+                            cand = output_file.parent / f"{output_file.stem}_{idx}.7z"
+                            idx += 1
+                        output_file = cand
+
+            if split_sfx:
+                if output_file.suffix.lower() != ".exe":
+                    output_file = output_file.with_suffix(".exe")
+                cmd = [
+                    seven_z.path,
+                    "a",
+                    "-t7z",
+                    "-m0=lzma2",
+                    "-mx=9",
+                    "-mfb=64",
+                    "-md=64m",
+                    "-ms=on",
+                    "-y",
+                    f"-sfx{sfx_mod.path}",
+                    "-v3800m",
+                    str(output_file),
+                    ".",
+                ]
+                res = run_silent(
+                    cmd,
+                    timeout=7200,
+                    cwd=staging_dir,
+                    cancel_event=cancel_event,
+                    pause_event=pause_event,
+                )
+                first_vol = output_file.with_suffix(".7z.001")
+                if res.returncode != 0 or not output_file.is_file():
+                    return False, res.stderr.strip() or res.stdout.strip() or "7z split SFX failed", output_file
+                verify_target = first_vol if first_vol.is_file() else output_file
+                ok, msg = verify_archive(verify_target, self.tools)
+                if not ok:
+                    return False, msg, output_file
+                return True, "7z LZMA2 Ultra Split SFX (3.8 GB parts)", output_file
 
             if sfx and output_file.suffix.lower() != ".exe":
                 output_file = output_file.with_suffix(".exe")
@@ -79,7 +133,12 @@ class HybridPackager:
                 return False, msg, output_file
 
             os.replace(str(tmp_archive), str(output_file))
-            return True, "7z LZMA2 Ultra" + (" SFX" if sfx else ""), output_file
+            label = "7z LZMA2 Ultra"
+            if sfx:
+                label += " SFX"
+            elif auto_downgraded:
+                label += " (auto .7z: >4 GB Windows SFX limit)"
+            return True, label, output_file
 
         # Fallback: Python ZIP_LZMA when 7z is not installed (cannot build SFX .exe)
         if sfx:

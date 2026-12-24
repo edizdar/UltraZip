@@ -4,14 +4,14 @@ import sys
 from pathlib import Path
 
 APP_NAME = "UltraZip"
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 AUTHOR = "Erol Dizdar"
 WEBSITE = "https://www.eroldizdar.tr"
 GITHUB_OWNER = "edizdar"
 GITHUB_REPO = "edizdar/UltraZip"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
-APP_USER_MODEL_ID = "ErolDizdar.UltraZip.1.4.2"
+APP_USER_MODEL_ID = "ErolDizdar.UltraZip.1.4.3"
 
 ROOT_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent.parent
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", ROOT_DIR)) if getattr(sys, "frozen", False) else ROOT_DIR

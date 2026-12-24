@@ -183,7 +183,7 @@ def verify_archive(archive_path: Path, tools: ToolManager) -> tuple[bool, str]:
 
     seven_z = tools.get("7z")
     if seven_z.found and seven_z.path:
-        res = run_silent([seven_z.path, "t", str(archive_path)], timeout=120)
+        res = run_silent([seven_z.path, "t", str(archive_path)], timeout=3600)
         if res.returncode == 0:
             return True, "OK"
         return False, f"7z test failed: {res.stderr.strip() or res.stdout.strip()}"

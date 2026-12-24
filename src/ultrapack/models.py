@@ -66,6 +66,7 @@ class CompressionConfig:
     compress_general_in_optimize: bool = True
     in_place: bool = True
     separate_packages: bool = False
+    large_sfx_mode: str = "auto_7z"
     log_file: Optional[Path] = None
 
 

@@ -537,13 +537,17 @@ class CompressionEngine:
                             )
                             if progress_cb:
                                 progress_cb(processed, total, f"__PACKING__:{out_file.name}")
-                            ok_pkg, pkg_msg, final_pkg_path = self.packager.build_package(
-                                staging_dir=staging_dir,
-                                output_file=out_file,
-                                sfx=(cfg.mode == OutputMode.SFX_EXE),
-                                cancel_event=cancel_event,
-                                pause_event=pause_event,
-                            )
+                            try:
+                                ok_pkg, pkg_msg, final_pkg_path = self.packager.build_package(
+                                    staging_dir=staging_dir,
+                                    output_file=out_file,
+                                    sfx=(cfg.mode == OutputMode.SFX_EXE),
+                                    cancel_event=cancel_event,
+                                    pause_event=pause_event,
+                                    large_sfx_mode=cfg.large_sfx_mode,
+                                )
+                            except Exception as exc:
+                                ok_pkg, pkg_msg, final_pkg_path = False, str(exc), out_file
                             if ok_pkg and final_pkg_path.is_file():
                                 pkg_size = final_pkg_path.stat().st_size
                                 report.archive_paths.append(final_pkg_path)
@@ -616,13 +620,17 @@ class CompressionEngine:
                         if progress_cb:
                             progress_cb(total, total, f"__PACKING__:{out_file.name}")
 
-                        ok_pkg, pkg_msg, final_pkg_path = self.packager.build_package(
-                            staging_dir=staging_dir,
-                            output_file=out_file,
-                            sfx=(cfg.mode == OutputMode.SFX_EXE),
-                            cancel_event=cancel_event,
-                            pause_event=pause_event,
-                        )
+                        try:
+                            ok_pkg, pkg_msg, final_pkg_path = self.packager.build_package(
+                                staging_dir=staging_dir,
+                                output_file=out_file,
+                                sfx=(cfg.mode == OutputMode.SFX_EXE),
+                                cancel_event=cancel_event,
+                                pause_event=pause_event,
+                                large_sfx_mode=cfg.large_sfx_mode,
+                            )
+                        except Exception as exc:
+                            ok_pkg, pkg_msg, final_pkg_path = False, str(exc), out_file
                         if ok_pkg and final_pkg_path.is_file():
                             report.archive_path = final_pkg_path
                             report.archive_paths = [final_pkg_path]

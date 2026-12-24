@@ -2,7 +2,7 @@
   <img src="assets/logo.svg" alt="UltraPack Logo" width="120" height="120"/>
 </p>
 
-<h1 align="center">UltraZip v1.4.2</h1>
+<h1 align="center">UltraZip v1.4.3</h1>
 
 <p align="center">
   <strong>Türkçe | English</strong><br/>
@@ -40,8 +40,8 @@
 > **İpucu:** En küçük video boyutunu istiyorsanız (hız yerine maksimum sıkıştırma) **GPU Hızlandırma** kutusunu kapatın; CPU `libx265`, GPU `NVENC`'e göre aynı kalitede **%10–20 daha küçük** dosya üretir.
 
 ### Detaylı Kullanım Rehberi
-1. **Taşınabilir `.exe` ile Sıfır Kurulum (Windows):** [Releases](https://github.com/edizdar/UltraZip/releases) sayfasından `UltraZip-v1.4.2-win64.exe` dosyasını indirip çalıştırın. `ffmpeg`, `ffprobe`, `7z`, `7z.sfx`, `cjxl`, `djxl`, `avifenc`, `oxipng` ve `zstd` araçlarının tamamı içine gömülüdür.
-2. **Linux Paketi:** `UltraZip-v1.4.2-linux.tar.gz` dosyasını açıp `./install_linux.sh` çalıştırın; ardından `./ultrazip.sh` veya uygulama menüsünden **UltraZip**'i başlatın.
+1. **Taşınabilir `.exe` ile Sıfır Kurulum (Windows):** [Releases](https://github.com/edizdar/UltraZip/releases) sayfasından `UltraZip-v1.4.3-win64.exe` dosyasını indirip çalıştırın. `ffmpeg`, `ffprobe`, `7z`, `7z.sfx`, `cjxl`, `djxl`, `avifenc`, `oxipng` ve `zstd` araçlarının tamamı içine gömülüdür.
+2. **Linux Paketi:** `UltraZip-v1.4.3-linux.tar.gz` dosyasını açıp `./install_linux.sh` çalıştırın; ardından `./ultrazip.sh` veya uygulama menüsünden **UltraZip**'i başlatın.
 2. **Klasör veya Dosya Ekleyin:** *Klasör Ekle* / *Dosya Ekle* butonlarıyla veya sürükle-bırak ile seçim yapın.
 3. **Ayarları Gözden Geçirin:**
    - **Video:** Varsayılan **HEVC (x265 / NVENC)** hızlı ve yüksek sıkıştırma sağlar. En küçük dosya için *GPU Hızlandırma* kutusunu kapatın.

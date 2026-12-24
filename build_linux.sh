@@ -10,7 +10,7 @@ python3 -m PyInstaller \
   --clean \
   --onefile \
   --windowed \
-  --name UltraZip-v1.4.2-linux-x64 \
+  --name UltraZip-v1.4.3-linux-x64 \
   --icon "$APP_DIR/assets/icon.png" \
   --paths "$APP_DIR/src" \
   --add-data "$APP_DIR/assets:assets" \
@@ -20,4 +20,4 @@ python3 -m PyInstaller \
   "$APP_DIR/main.py"
 
 echo ""
-echo "Built standalone Linux binary: $APP_DIR/dist/UltraZip-v1.4.2-linux-x64"
+echo "Built standalone Linux binary: $APP_DIR/dist/UltraZip-v1.4.3-linux-x64"

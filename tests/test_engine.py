@@ -26,6 +26,7 @@ from ultrapack.engine import (  # noqa: E402
 )
 from ultrapack.i18n import TRANSLATIONS  # noqa: E402
 from ultrapack.models import CompressionConfig, FileStatus, ImageFormat, OutputMode  # noqa: E402
+from ultrapack import packager as packager_mod  # noqa: E402
 from ultrapack.packager import HybridPackager  # noqa: E402
 from ultrapack.store import DEFAULT_STORE_APPS, infer_platform, pick_best_asset  # noqa: E402
 from ultrapack.tools import ToolManager, run_silent  # noqa: E402
@@ -413,6 +414,48 @@ class UltraPackTests(unittest.TestCase):
         best = pick_best_asset(assets)
         self.assertIsNotNone(best)
         self.assertEqual(best["name"], "App-v1.0.exe")
+
+    def test_tool_manager_self_heals_missing_cached_path(self) -> None:
+        if not self.tools.get("7z").found:
+            self.skipTest("7z not installed")
+        stale = self.tmp_dir / "deleted_temp_7z.exe"
+        self.tools._cache["7z"].path = str(stale)
+        healed = self.tools.get("7z")
+        self.assertTrue(healed.found)
+        self.assertIsNotNone(healed.path)
+        self.assertTrue(Path(healed.path).is_file())
+        self.assertNotEqual(Path(healed.path), stale)
+
+    def test_large_sfx_auto_7z_and_split_sfx(self) -> None:
+        if not (self.tools.get("7z").found and self.tools.get("7z.sfx").found):
+            self.skipTest("7z/7z.sfx not installed")
+        src = self.tmp_dir / "BigData"
+        src.mkdir()
+        (src / "payload.bin").write_bytes(os.urandom(4096))
+
+        out_auto = self.tmp_dir / "out_auto"
+        out_split = self.tmp_dir / "out_split"
+        orig_limit = packager_mod.SFX_MAX_BYTES
+        packager_mod.SFX_MAX_BYTES = 1024
+        try:
+            r_auto = self.engine.run(
+                [src],
+                CompressionConfig(mode=OutputMode.SFX_EXE, output_path=out_auto, large_sfx_mode="auto_7z"),
+            )
+            self.assertIsNotNone(r_auto.archive_path)
+            self.assertEqual(r_auto.archive_path.suffix.lower(), ".7z")
+            self.assertTrue(r_auto.archive_path.is_file())
+
+            r_split = self.engine.run(
+                [src],
+                CompressionConfig(mode=OutputMode.SFX_EXE, output_path=out_split, large_sfx_mode="split_sfx"),
+            )
+            self.assertIsNotNone(r_split.archive_path)
+            self.assertEqual(r_split.archive_path.suffix.lower(), ".exe")
+            self.assertTrue(r_split.archive_path.is_file())
+            self.assertTrue(r_split.archive_path.with_suffix(".7z.001").is_file())
+        finally:
+            packager_mod.SFX_MAX_BYTES = orig_limit
 
 
 if __name__ == "__main__":

@@ -63,6 +63,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "reencode_audio": "Sesi Opus ile sıkıştır (kapalıysa orijinal kopyalanır)",
         "convert_modern": "Modern formatlara dönüştür (AVIF/WebP/JXL/AV1/HEVC)",
         "image_format": "Hedef Görsel Formatı:",
+        "large_sfx_label": "4 GB+ SFX:",
+        "large_sfx_auto_7z": "Otomatik .7z (Tek Parça)",
+        "large_sfx_split": "Parçalı SFX (3.8 GB)",
         "btn_dry_run": "Önizleme (Dry-Run)",
         "btn_start": "Başlat",
         "btn_pause": "Duraklat",
@@ -140,7 +143,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Otomatik Seçim: Genel dosyalar algılandı → 7z LZMA2 Ultra / Zstd aktif.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraZip v1.4.2 — Detaylı Kullanım Rehberi</h2>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraZip v1.4.3 — Detaylı Kullanım Rehberi</h2>
           <p>UltraZip; video, fotoğraf ve genel dosyaları kaliteden ödün vermeden en küçük boyuta indirir ve isteğe bağlı olarak tek bir <b>.7z</b> arşivine veya kurulum gerektirmeyen kendi kendini açan <b>.exe (SFX)</b> paketine dönüştürür.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">
@@ -238,6 +241,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "reencode_audio": "Compress audio with Opus (off = stream copy)",
         "convert_modern": "Convert to modern formats (AVIF/WebP/JXL/AV1/HEVC)",
         "image_format": "Target Image Format:",
+        "large_sfx_label": "4 GB+ SFX:",
+        "large_sfx_auto_7z": "Auto .7z (Single File)",
+        "large_sfx_split": "Split SFX (3.8 GB)",
         "btn_dry_run": "Preview (Dry-Run)",
         "btn_start": "Start",
         "btn_pause": "Pause",
@@ -315,7 +321,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "auto_detect_general": "Auto-Select: General files detected → 7z LZMA2 Ultra / Zstd active.",
         "guide_html": """
         <div style="font-family:'Segoe UI',sans-serif; color:#E2E8F0; line-height:1.55;">
-          <h2 style="color:#38BDF8; margin-top:0;">UltraZip v1.4.2 — Detailed User Guide</h2>
+          <h2 style="color:#38BDF8; margin-top:0;">UltraZip v1.4.3 — Detailed User Guide</h2>
           <p>UltraZip shrinks videos, photos, and general files to the smallest possible size without sacrificing quality, and optionally packs everything into a single <b>.7z</b> archive or standalone self-extracting <b>.exe (SFX)</b>.</p>
 
           <div style="background:#0C4A6E; border-left:4px solid #38BDF8; padding:10px 14px; border-radius:6px; margin:12px 0;">

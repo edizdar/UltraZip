@@ -1,5 +1,5 @@
 # PROJE HAFIZASI — UltraZip (eski adı: UltraPack)
-Son güncelleme: 2026-12-23 | Sürüm: v1.4.2 | Branch: main
+Son güncelleme: 2026-12-24 | Sürüm: v1.4.3 | Branch: main
 
 ## 1. Amaç
 Yerel Windows bilgisayarda video, fotoğraf ve genel dosyaları kaliteyi koruyarak en küçük boyuta indiren hibrit sıkıştırma ve paketleme uygulaması (GUI + CLI).
@@ -50,8 +50,8 @@ Geliştirici: Erol Dizdar (`https://www.eroldizdar.tr`), Lisans: MIT, Repo: `htt
 - Tamamlanan: `dist/UltraPack-v1.0.0-win64.exe` (155.153.147 bayt) derlendi.
 - Tamamlanan: `https://github.com/edizdar/UltraPack` public deposu açıldı, `v1.0.0` tag ve GitHub Release (`UltraPack-v1.0.0-win64.exe` ekli) yayınlandı.
 - Tamamlanan: Ekran görüntüleri yerel Windows Qt motoruyla düzeltilip `540c54c` commit'iyle `main` dalına gönderildi.
-- Tamamlanan: `v1.4.2` — GitHub deposu SEO için `edizdar/UltraZip` olarak yeniden adlandırıldı, `GITHUB_REPO` ve tüm bağlantılar güncellendi, Windows + Linux paketleri hazırlandı.
-- Yarım kalan: Yok.
+- Tamamlanan: `v1.4.3` — araçlar `%LOCALAPPDATA%\UltraZip\bin\v1.4.3` kalıcı dizinine açılır + eksik yolda otomatik kendini onarma, `7z t` timeout `3600s`, worker/`build_package` tam hata yakalama, `4 GB+ SFX` için **Otomatik .7z (Tek Parça)** / **Parçalı SFX (3.8 GB)** seçeneği.
+- Yarım kalan: `v1.4.3` GitHub push/release yapılmadı (kullanıcı onayı bekleniyor).
 
 ## 6. Bilinen Sorunlar ve Yapılacaklar
 - [ ] İsteğe bağlı (kullanıcı şimdilik erteledi): hız iyileştirmeleri — "Orijinal Halleriyle Hızlı Arşivle" (medya yeniden kodlamayı kapat), 7z sıkıştırma seviyesi seçici (`Hızlı` / `Dengeli -mx=5` / `Ultra -mx=9`), fotoğraflarda paralel işleme ve videoda GPU sonrası yavaş CPU tekrarını kapatma seçeneği.

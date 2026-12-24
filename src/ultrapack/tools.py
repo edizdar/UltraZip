@@ -7,13 +7,36 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Optional
 
-from .constants import BIN_DIR
+from .constants import BIN_DIR, VERSION
 from .models import ToolInfo
+
+
+def _ensure_persistent_bin_dir() -> Path:
+    """Copy bundled Windows binaries out of PyInstaller temp _MEI dir into %LOCALAPPDATA%\\UltraZip\\bin."""
+    if getattr(sys, "frozen", False) and os.name == "nt" and BIN_DIR.is_dir():
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        persist = base / "UltraZip" / "bin" / f"v{VERSION}"
+        try:
+            persist.mkdir(parents=True, exist_ok=True)
+            copied = 0
+            for src in BIN_DIR.iterdir():
+                if not src.is_file():
+                    continue
+                dst = persist / src.name
+                if not dst.is_file() or dst.stat().st_size != src.stat().st_size:
+                    shutil.copy2(src, dst)
+                copied += 1
+            if copied > 0:
+                return persist
+        except OSError:
+            pass
+    return BIN_DIR
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -224,12 +247,18 @@ class ToolManager:
     ]
 
     def __init__(self) -> None:
+        self._bin_dir = _ensure_persistent_bin_dir()
         self._cache: dict[str, ToolInfo] = {}
         self._encoders_cache: Optional[set[str]] = None
         self.refresh()
 
     def _find_binary(self, exe_name: str) -> Optional[str]:
-        # 1. Local bin directory
+        # 1. Persistent extracted bin directory (immune to %TEMP% cleaners)
+        persist_candidate = self._bin_dir / exe_name
+        if persist_candidate.is_file():
+            return str(persist_candidate)
+
+        # 2. Local bundle bin directory
         local_candidate = BIN_DIR / exe_name
         if local_candidate.is_file():
             return str(local_candidate)
@@ -289,7 +318,24 @@ class ToolManager:
         return dict(self._cache)
 
     def get(self, name: str) -> ToolInfo:
-        return self._cache.get(name, ToolInfo(name=name, found=False))
+        info = self._cache.get(name)
+        if info is None:
+            return ToolInfo(name=name, found=False)
+        if info.found and info.path and not Path(info.path).is_file():
+            # Self-heal if a cached binary path was deleted mid-run (e.g. temp cleaner)
+            spec = next((s for s in self.TOOL_SPECS if s["name"] == name), None)
+            if spec is not None:
+                fresh = self._find_binary(spec["exe"])
+                info = ToolInfo(
+                    name=spec["name"],
+                    found=fresh is not None,
+                    path=fresh,
+                    required_for=spec["required_for"],
+                    install_cmd=spec["install_cmd"],
+                    download_url=spec["download_url"],
+                )
+                self._cache[name] = info
+        return info
 
     def all_tools(self) -> list[ToolInfo]:
         return list(self._cache.values())
